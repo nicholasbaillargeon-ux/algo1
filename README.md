@@ -44,7 +44,7 @@ roughly halves at 20 bps/side. The app shows this rather than tuning it away.
 | Signals & Plans | today's signal sheet (trend / revert / rank bars, sparklines, target weights) and Execution Trader tickets |
 | Chart | candles + SMA50/200, strategy entries/exits, ATR stop & 2R target lines, RSI, the strategy's weight over time |
 | Agent Desk | bull & bear argue from a numbered evidence pack over two rounds. Uncited claims are dropped, the probability gap and log-odds aggregate are plotted against the base rate, and the Execution Trader can only EXECUTE / REDUCE / PASS (size ×1 / ×0.5 / ×0). Full call trace with cost. |
-| Paper Book | SafeBroker-style simulated broker: kill switch (manual or auto on daily loss), shadow mode, position/order/daily-loss limits, explicit order state machine, append-only audit log, rebalance-to-strategy using the agent-desk multipliers, and a scheduled **auto-rebalance** on the backtest's own calendar (switchable) |
+| Paper Book | SafeBroker-style simulated broker: kill switch (manual or auto on daily loss), shadow mode, position/order/daily-loss limits, explicit order state machine, append-only audit log, rebalance-to-strategy using the agent-desk multipliers, a scheduled **auto-rebalance** on the backtest's own calendar (switchable), and a **live track record** of the book against SPY, 60/40, the backtest over the same dates and the backtest's ±1σ promise |
 | Risk | VaR/CVaR, underwater curve, cost sensitivity, crisis replay, return distribution, 60-day correlation matrix |
 | Toolbox | what was taken from each repo and where it lives, and what to add next |
 
@@ -55,7 +55,7 @@ Keys: `1`–`7` switch tabs, `R` runs the backtest.
 ```bash
 uv sync
 .venv/bin/signaldesk                  # http://localhost:8140
-.venv/bin/python -m pytest -q         # 21 tests: no look-ahead, next-open timing, caps, DSR, broker guards, agent hygiene, auto-rebalance
+.venv/bin/python -m pytest -q         # 24 tests: no look-ahead, next-open timing, caps, DSR, broker guards, agent hygiene, auto-rebalance, track record
 ```
 
 Config (env or `.env`, mode 600): `SD_LLM_API_KEY`, `SD_LLM_BASE_URL` (default: the homelab
@@ -73,6 +73,12 @@ the paper book to the default strategy only on the backtest's decision bars (eve
 bars from the backtest's first bar), once per bar, through the same guarded broker. Stale data (newest
 bar > 5 days old) exits non-zero without trading. `--dry-run` shows the orders; `--force` trades now.
 Switch it off on the Paper Book tab.
+
+**Track record:** the same job marks the paper book at each daily close (table `track`, one row per bar,
+even with auto-rebalance off; opening the Paper Book tab also marks it, so a missed morning is filled in
+while the bar is still the latest). `/api/paper/track` lines it up with SPY and 60/40 (price returns,
+like the book), the default backtest over the same dates (implementation shortfall), and a ±1σ cone
+from the in-sample backtest. Reset account ends the run and starts a new one; marks are never deleted.
 
 ## Known limits
 

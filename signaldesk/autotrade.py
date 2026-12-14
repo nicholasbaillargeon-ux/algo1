@@ -79,9 +79,6 @@ def run(force: bool = False, dry_run: bool = False, now: pd.Timestamp | None = N
             _save(st)
         return {"result": result, **extra}
 
-    if not st.get("enabled", True) and not force:
-        return finish("off: auto-rebalancing is switched off")
-
     p = get_panel(force=True)
     as_of = p.as_of.normalize()
     if (now - as_of).days > STALE_DAYS:
@@ -90,6 +87,14 @@ def run(force: bool = False, dry_run: bool = False, now: pd.Timestamp | None = N
                 paper._audit(c, "AUTO_SKIPPED", {"reason": "stale data", "as_of": str(as_of.date())})
         return finish(f"stale: newest bar is {as_of.date()}; is the lake job running?", stale=True)
 
+    # The track record is marked every weekday, whether or not auto-rebalancing is on.
+    prices = {s: float(p.raw_close[s].dropna().iloc[-1]) for s in p.symbols}
+    if not dry_run:
+        paper.mark(str(as_of.date()), prices)
+
+    if not st.get("enabled", True) and not force:
+        return finish("off: auto-rebalancing is switched off (track record still marked)")
+
     prm = StrategyParams()
     sim = simulate(p, prm)
     cal = calendar(p, sim, prm)
@@ -97,7 +102,6 @@ def run(force: bool = False, dry_run: bool = False, now: pd.Timestamp | None = N
     if st.get("last_as_of") == str(as_of.date()) and not force:
         return finish(f"already handled the {as_of.date()} bar")
 
-    prices = {s: float(p.raw_close[s].dropna().iloc[-1]) for s in p.symbols}
     acct = paper.account(prices)
     empty = not acct["positions"]
     if not (cal["due"] or empty or force):
@@ -123,6 +127,7 @@ def run(force: bool = False, dry_run: bool = False, now: pd.Timestamp | None = N
     with paper.db() as c:
         paper._audit(c, "AUTO_REBALANCE", {"as_of": str(as_of.date()), "why": why, **tally,
                                            "skipped_band": banded})
+    paper.mark(str(as_of.date()), prices)  # re-mark after the fills (and for a first allocation)
     st["last_as_of"] = str(as_of.date())
     st["last_rebalance"] = {"ts": time.time(), "as_of": str(as_of.date()), "why": why, **tally}
     return finish(f"rebalanced ({why}): {tally['FILLED']} filled, {tally['REJECTED']} rejected, "

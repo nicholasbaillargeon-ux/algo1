@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import agents, autotrade, paper
+from . import track as track_mod
 from .backtest import (benchmarks, deflated_sharpe, drawdown, metrics, monthly_table,
                        rolling_sharpe, simulate)
 from .config import UNIVERSE, settings
@@ -267,9 +268,20 @@ class RebalReq(BaseModel):
 @app.get("/api/paper")
 def paper_state():
     p = get_panel()
+    paper.mark(str(p.as_of.date()), _prices(p))  # keeps the record current if the timer missed a day
     return J({"account": paper.account(_prices(p)), "orders": paper.orders(),
               "audit": paper.audit_log(), "equity": paper.equity_history(), "as_of": str(p.as_of.date()),
               "auto": autotrade.state()})
+
+
+@app.get("/api/paper/track")
+def paper_track(run: int | None = None):
+    prm = StrategyParams()
+    p, sim = _run(prm)
+    is_eq, _ = _split(sim["equity"], prm.holdout_months)
+    t = paper.track(run)
+    return J({"run": t["run"], "current": t["current"], "runs": t["runs"],
+              **track_mod.build(t["rows"], p, sim["equity"], is_eq)})
 
 
 @app.post("/api/paper/auto")

@@ -63,7 +63,15 @@ def init() -> None:
             ref_px REAL, status TEXT, fill_px REAL, reason TEXT, source TEXT, history TEXT);
         CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, event TEXT, detail TEXT);
         CREATE TABLE IF NOT EXISTS equity_log (ts REAL, equity REAL);
+        -- Long-term track record: one mark per daily bar per run. A reset ends the run and starts a
+        -- new one; marks are never deleted.
+        CREATE TABLE IF NOT EXISTS track_runs (run INTEGER PRIMARY KEY, started REAL, ended REAL, start_cash REAL);
+        CREATE TABLE IF NOT EXISTS track (
+            run INTEGER, day TEXT, equity REAL, cash REAL, invested REAL, ts REAL, PRIMARY KEY (run, day));
         """)
+        if c.execute("SELECT COUNT(*) n FROM track_runs").fetchone()["n"] == 0:
+            first = c.execute("SELECT MIN(ts) t FROM equity_log").fetchone()["t"]
+            c.execute("INSERT INTO track_runs VALUES(1, ?, NULL, ?)", (first or time.time(), START_CASH))
         if _get(c, "cash") is None:
             _set(c, "cash", START_CASH)
             _set(c, "limits", DEFAULT_LIMITS)
@@ -166,8 +174,48 @@ def set_limits(new: dict) -> dict:
         return lim
 
 
+def _run_id(c) -> int:
+    return c.execute("SELECT MAX(run) r FROM track_runs").fetchone()["r"]
+
+
+def mark(day: str, prices: dict[str, float]) -> dict | None:
+    """Record the book's value at the close of bar `day` in the current run's track record.
+
+    One row per bar: a later mark for the same bar (after a rebalance, or a page view) replaces it.
+    Nothing is written while a fresh run has never held a position, so a run starts at its first trade.
+    """
+    acct = account(prices)
+    with db() as c:
+        run = _run_id(c)
+        has = c.execute("SELECT 1 FROM track WHERE run=? LIMIT 1", (run,)).fetchone()
+        if not has and not acct["positions"]:
+            return None
+        row = (run, day, acct["equity"], acct["cash"], acct["market_value"], time.time())
+        c.execute("INSERT INTO track VALUES(?,?,?,?,?,?) ON CONFLICT(run, day) DO UPDATE SET "
+                  "equity=excluded.equity, cash=excluded.cash, invested=excluded.invested, ts=excluded.ts", row)
+        return dict(zip(("run", "day", "equity", "cash", "invested", "ts"), row))
+
+
+def track(run: int | None = None) -> dict:
+    """Marks for one run (default: the current one) and a list of every run."""
+    with db() as c:
+        cur = _run_id(c)
+        run = run or cur
+        runs = [dict(r) for r in c.execute(
+            "SELECT r.run, r.started, r.ended, r.start_cash, COUNT(t.day) marks, MIN(t.day) first_day, MAX(t.day) last_day "
+            "FROM track_runs r LEFT JOIN track t ON t.run = r.run GROUP BY r.run ORDER BY r.run")]
+        rows = [dict(r) for r in c.execute("SELECT day, equity, cash, invested FROM track WHERE run=? ORDER BY day", (run,))]
+        return {"run": run, "current": cur, "runs": runs, "rows": rows}
+
+
 def reset_account() -> None:
     with db() as c:
+        now = time.time()
+        run = _run_id(c)
+        if run is not None and c.execute("SELECT 1 FROM track WHERE run=? LIMIT 1", (run,)).fetchone():
+            c.execute("UPDATE track_runs SET ended=? WHERE run=?", (now, run))
+            c.execute("INSERT INTO track_runs VALUES(?, ?, NULL, ?)", (run + 1, now, START_CASH))
+            _audit(c, "TRACK_RUN_STARTED", {"run": run + 1, "previous_run_kept": run})
         c.execute("DELETE FROM positions")
         c.execute("DELETE FROM equity_log")
         _set(c, "cash", START_CASH)

@@ -229,6 +229,20 @@ Pick a fund (it defaults to the strategy's biggest position), then press **Conve
 
 Equity (total value), Cash, Day P&L (today's gain or loss), Total P&L (since the account started) and Invested (% in positions).
 
+### Live track record (big chart, under the tiles)
+
+**Simplest terms:** how the practice account has done since it started, next to what you'd have made just buying SPY or a 60/40 mix, and next to what the backtest said to expect.
+
+- **One point per trading day.** The 06:45 job writes down the account's value at each day's close, even with auto-rebalance off. Opening this page also writes today's point, so a missed morning gets filled in.
+- **Blue, Paper book:** the account itself.
+- **Orange, SPY** and **green, 60/40** (60% SPY, 40% IEF): the same starting dollars put in on the same day. Price only, no dividends, because the practice account isn't paid dividends either.
+- **Purple dotted, Backtest, same dates:** what the simulator says the strategy did over exactly these days. The gap between it and the blue line is the cost of running it for real: trading at the close instead of next morning's open, whole shares, slippage, any manual trades. The backtest line does include dividends.
+- **Faint purple dashed cone, Promise ±1σ:** where the in-sample backtest says the account should be about two-thirds of the time. It reaches at least three months ahead, so a young record has something to aim at.
+- **The table** gives return, Sharpe, volatility and worst drawdown for each line, and **Book vs this** (blue's return minus that line's). Sharpe and vol stay blank until there are 20 daily returns. The last row is the backtest's promise: its in-sample yearly return, Sharpe, vol and worst drawdown.
+- **The note underneath** says whether the account is inside the cone, a bit outside (normal luck), or more than 2σ away (worth a look if below). It also flags trading days with no point, which the line bridges.
+- **Reset account doesn't erase it.** A reset ends the current run and starts a new one. A dropdown appears to look at older runs.
+- Under a year, treat every number here as mostly noise. A strategy with a 0.55 Sharpe loses money in about 3 years out of 10.
+
 ### The kill switch (big panel, left)
 
 - **ARMED (green)** is normal: orders are allowed.

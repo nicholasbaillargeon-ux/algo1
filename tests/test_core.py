@@ -156,3 +156,44 @@ def test_agent_output_hygiene():
     assert out["points"][0]["evidence"] == ["ret_1m"]
     assert agents._clean({"probability_up": 0.6, "points": []}, keys)["abstain"] is True
     assert agents._parse('```json\n{"a": 1}\n```') == {"a": 1}
+
+
+# ---------------------------------------------------------------- track record
+def test_track_starts_at_first_trade_and_keeps_one_mark_per_bar(broker):
+    assert paper.mark("2026-01-05", broker) is None                    # flat new run: nothing to track yet
+    paper.submit("TLT", "BUY", 100, broker)
+    paper.mark("2026-01-05", broker)
+    paper.mark("2026-01-05", {"SPY": 500.0, "TLT": 91.0})              # same bar again: replaces, never duplicates
+    paper.mark("2026-01-06", {"SPY": 500.0, "TLT": 92.0})
+    rows = paper.track()["rows"]
+    assert [r["day"] for r in rows] == ["2026-01-05", "2026-01-06"]
+    assert rows[0]["equity"] == pytest.approx(paper.account({"TLT": 91.0})["equity"])
+
+
+def test_reset_starts_new_run_and_keeps_history(broker):
+    paper.submit("TLT", "BUY", 100, broker)
+    paper.mark("2026-02-02", broker)
+    before = paper.track()
+    paper.reset_account()
+    after = paper.track()
+    assert after["current"] == before["current"] + 1 and after["rows"] == []
+    assert paper.track(before["current"])["rows"] == before["rows"]     # the old run survives the reset
+    paper.reset_account()                                               # a run with no marks is reused, not stacked
+    assert paper.track()["current"] == after["current"]
+
+
+def test_track_build_lines_up_benchmarks(panel):
+    from signaldesk import track
+    prm = StrategyParams()
+    eq = simulate(panel, prm)["equity"]
+    days = panel.raw_close.index[-30:]
+    rows = [{"day": d.strftime("%Y-%m-%d"), "equity": 100_000 * (1 + 0.001 * i)} for i, d in enumerate(days) if i != 7]
+    b = track.build(rows, panel, eq, eq.iloc[:-250])
+    for k in ("SPY", "60/40", "Backtest"):                             # every line starts with the same dollars on day one
+        assert b["bench"][k][0] == {"time": rows[0]["day"], "value": 100_000.0}
+        assert b["bench"][k][-1]["time"] == rows[-1]["day"]             # and nothing after the last mark
+    spy = panel.raw_close["SPY"].loc[days]
+    assert b["stats"]["SPY"]["total_return"] == pytest.approx(spy.iloc[-1] / spy.iloc[0] - 1)
+    assert b["missed"] == [days[7].strftime("%Y-%m-%d")]
+    assert b["stats"]["live"]["sharpe"] > 0 and len(b["cone"]["mid"]) >= track.CONE_MIN_DAYS
+    assert track.build([], panel, eq, eq)["empty"]

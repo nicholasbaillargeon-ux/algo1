@@ -570,6 +570,77 @@ async function loadHistory() {
 const LIMIT_LABELS = { max_position_pct: ["Max position (% equity)", "pct"], max_order_notional: ["Max order ($)", "usd"], max_daily_loss_pct: ["Daily loss → kill (%)", "pct"], max_orders_per_day: ["Max orders / day", "n"], slippage_bps: ["Sim slippage bps", "n"] };
 async function loadPaper() {
   try { S.paper = await api("api/paper"); renderPaper(); refreshPills(); } catch (e) { toast("Paper book failed: " + esc(e.message), "err"); }
+  loadTrack(S.trackRun);
+}
+
+// ---- long-term track record
+const TR_SERIES = [["live", "Paper book", C.s1, 3, 0], ["SPY", "SPY", C.s2, 2, 0], ["60/40", "60/40", C.s3, 2, 0], ["Backtest", "Backtest, same dates", C.s7, 2, 1]];
+async function loadTrack(run) {
+  try { S.track = await api("api/paper/track" + (run ? "?run=" + run : "")); renderTrack(); }
+  catch (e) { $("tr-note").textContent = "Track record failed: " + e.message; }
+}
+function renderTrack() {
+  const t = S.track;
+  const sel = $("tr-run");
+  sel.style.display = t.runs.length > 1 ? "" : "none";
+  sel.innerHTML = t.runs.slice().reverse().map((r) => `<option value="${r.run}" ${r.run === t.run ? "selected" : ""}>Run ${r.run}${r.run === t.current ? " (current)" : ""} · ${r.first_day || "no marks"}${r.last_day && r.last_day !== r.first_day ? " → " + r.last_day : ""}</option>`).join("");
+  sel.onchange = () => { S.trackRun = +sel.value === t.current ? null : +sel.value; loadTrack(S.trackRun); };
+
+  if (!S.charts.tr) {
+    const ch = chartBase($("c-track"), { localization: { priceFormatter: (v) => usd(v) } });
+    const cone = {};
+    for (const k of ["hi", "mid", "lo"]) cone[k] = ch.addLineSeries({ color: k === "mid" ? "rgba(152,135,239,.6)" : "rgba(152,135,239,.45)", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const s = {};
+    for (const [k, , c, w, dash] of TR_SERIES) s[k] = ch.addLineSeries({ color: c, lineWidth: w, lineStyle: dash ? 1 : 0, priceLineVisible: false, lastValueVisible: k === "live", crosshairMarkerRadius: 4, crosshairMarkerBorderColor: C.surface, crosshairMarkerBorderWidth: 2 });
+    S.charts.tr = { ch, s, cone };
+    ch.subscribeCrosshairMove((p) => trLegend(p));
+  }
+  const { ch, s, cone } = S.charts.tr;
+  if (t.empty) {
+    for (const k in s) s[k].setData([]); for (const k in cone) cone[k].setData([]);
+    $("tr-legend").innerHTML = ""; $("tr-stats").innerHTML = "";
+    $("tr-sub").textContent = "Starts at the book's first trade, then gets one mark per daily close";
+    $("tr-note").textContent = "No marks yet in this run. The 06:45 weekday job marks the book at each close, even with auto-rebalance off.";
+    return;
+  }
+  s.live.setData(t.live);
+  for (const [k] of TR_SERIES.slice(1)) s[k].setData(t.bench[k] || []);
+  for (const k in cone) cone[k].setData(t.cone[k]);
+  ch.timeScale().fitContent();
+  const age = t.calendar_days >= 60 ? `${(t.calendar_days / 30.44).toFixed(1)} months` : `${t.calendar_days} day${t.calendar_days === 1 ? "" : "s"}`;
+  $("tr-sub").textContent = `Run ${t.run} · since ${t.start} (${age}, ${t.marks} mark${t.marks === 1 ? "" : "s"} over ${t.trading_days} trading day${t.trading_days === 1 ? "" : "s"}) · everything starts at ${usd(t.start_equity)}`;
+  trLegend(null);
+
+  const e = t.expected, st = t.stats, enough = t.marks > t.ratios_after;
+  const wait = `<span class="dim" data-tip="Needs ${t.ratios_after} daily returns; has ${Math.max(t.marks - 1, 0)}">after ${t.ratios_after}d</span>`;
+  const row = (name, c, m, dash) => `<tr><td><span class="sw" style="display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:8px;vertical-align:3px;background:${c};${dash ? "opacity:.7" : ""}"></span>${name}</td>
+    <td class="r num ${cls(m.total_return)}">${spct(m.total_return, 2)}</td><td class="r num">${m.sharpe != null ? num(m.sharpe) : wait}</td>
+    <td class="r num">${m.vol != null ? pct(m.vol, 1) : wait}</td><td class="r num neg">${pct(m.max_dd, 1)}</td>
+    <td class="r num ${cls(st.live.total_return - m.total_return)}">${m === st.live ? "" : spct(st.live.total_return - m.total_return, 2)}</td></tr>`;
+  $("tr-stats").innerHTML = `<table><thead><tr><th></th><th class="r">Return</th><th class="r">Sharpe</th><th class="r">Vol</th><th class="r">Max DD</th><th class="r" data-tip="Paper book's return minus this line's">Book vs this</th></tr></thead><tbody>
+    ${TR_SERIES.filter(([k]) => st[k]).map(([k, n, c, , d]) => row(n, c, st[k], d)).join("")}
+    <tr><td><span class="sw" style="display:inline-block;width:14px;height:0;border-top:2px dashed rgba(152,135,239,.6);margin-right:8px;vertical-align:3px"></span>Backtest promise <span class="info" data-tip="In-sample backtest of the default strategy (holdout excluded). The dashed cone on the chart is its median path ±1σ from the start day.">i</span></td>
+      <td class="r num dim">${spct(e.cagr, 1)}/yr</td><td class="r num dim">${num(e.sharpe)}</td><td class="r num dim">${pct(e.vol, 1)}</td><td class="r num dim">${pct(e.max_dd, 1)}</td><td></td></tr></tbody></table>`;
+
+  const z = t.z_vs_promise;
+  const verdict = z == null ? "" : Math.abs(z) <= 1 ? `Inside the ±1σ cone (z ${num(z, 2)}): consistent with the backtest so far.`
+    : Math.abs(z) <= 2 ? `Outside the ±1σ cone (z ${num(z, 2)}): ${z < 0 ? "behind" : "ahead of"} the promise, still within normal luck.`
+    : `More than 2σ ${z < 0 ? "below" : "above"} the promise (z ${num(z, 2)}): ${z < 0 ? "worth checking whether the live book still matches the backtest" : "luck, most likely; don't raise expectations on it"}.`;
+  $("tr-note").innerHTML = [
+    verdict,
+    !enough ? `Sharpe and vol need ${t.ratios_after}+ daily returns; under a year of marks, every number here is mostly noise.` : t.years < 1 ? "Under a year of marks: treat every number here as mostly noise." : "",
+    t.missed.length ? `<span style="color:var(--warn,#fbb315)">${t.missed.length} trading day${t.missed.length > 1 ? "s" : ""} without a mark (${t.missed.slice(-3).join(", ")}${t.missed.length > 3 ? ", …" : ""}); the line bridges them.</span>` : "",
+    "Benchmarks are price returns (the paper book isn't credited dividends); the backtest line includes dividends, and fills at next open rather than at the close.",
+  ].filter(Boolean).join(" ");
+}
+function trLegend(p) {
+  const t = S.track, { s } = S.charts.tr;
+  if (!t || t.empty) return;
+  const last = (arr) => (arr && arr.length ? arr[arr.length - 1].value : null);
+  const val = (k, arr) => { const d = p && p.seriesData && p.seriesData.get(s[k]); return d ? d.value : p && p.time ? null : last(arr); };
+  $("tr-legend").innerHTML = TR_SERIES.map(([k, n, c]) => { const v = val(k, k === "live" ? t.live : t.bench[k]);
+    return `<span><span class="sw" style="background:${c}"></span>${n}<span class="val">${v == null ? "—" : usd(v)}</span></span>`; }).join("")
+    + `<span><span class="sw" style="background:rgba(152,135,239,.5)"></span>Promise ±1σ</span><span class="dim" style="margin-left:auto;font-family:var(--mono)">${p && p.time ? p.time : t.end}</span>`;
 }
 function renderPaper() {
   const p = S.paper, a = p.account, ks = a.kill_switch;
@@ -614,7 +685,7 @@ $("lim-save").addEventListener("click", async () => {
   const body = {}; document.querySelectorAll("[data-lim]").forEach((i) => { const k = i.dataset.lim; body[k] = LIMIT_LABELS[k][1] === "pct" ? +i.value / 100 : +i.value; });
   await api("api/paper/limits", body); toast("Risk limits saved (audited)."); loadPaper();
 });
-$("pp-reset").addEventListener("click", async () => { if (!confirm("Reset the paper account to $100,000 and clear positions? Orders and the audit log are kept.")) return; await api("api/paper/reset", {}); loadPaper(); });
+$("pp-reset").addEventListener("click", async () => { if (!confirm("Reset the paper account to $100,000 and clear positions? Orders, the audit log and the track record are kept; the track record starts a new run.")) return; await api("api/paper/reset", {}); S.trackRun = null; loadPaper(); });
 async function manual(side) {
   const sym = $("mo-sym").value, qty = +$("mo-qty").value;
   try { const r = await api("api/paper/order", { symbol: sym, side, qty }); toast(`${side} ${qty} ${sym}: <b>${r.status}</b>${r.reason ? " · " + esc(r.reason) : r.fill_px ? " @ " + num(r.fill_px) : ""}`, r.status === "REJECTED" ? "err" : ""); loadPaper(); }

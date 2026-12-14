@@ -137,6 +137,14 @@
     <!-- PAPER -->
     <section class="view" id="view-paper">
       <div class="kpis" id="pp-kpis" style="grid-template-columns:repeat(5,1fr)"></div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><div><h3>Live track record</h3><div class="sub" id="tr-sub">The paper book marked at every daily close, against what it could have been and what the backtest promised</div></div>
+          <div class="right"><select id="tr-run" class="inp" style="display:none" aria-label="track record run"></select></div></div>
+        <div class="legend" id="tr-legend"></div>
+        <div class="chart h300" id="c-track"></div>
+        <div id="tr-stats" class="tbl-scroll" style="margin-top:12px"></div>
+        <div class="dim" id="tr-note" style="font-size:11px;margin-top:8px"></div>
+      </div>
       <div class="grid g-21">
         <div class="killbox" id="killbox"></div>
         <div class="killbox"><div><div style="font-weight:600">Shadow mode</div><div class="sub" style="margin:0">Orders are checked and logged, never filled</div></div><button class="switch" id="shadow" style="margin-left:auto" aria-label="toggle shadow mode"></button></div>
