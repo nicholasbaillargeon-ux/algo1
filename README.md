@@ -55,7 +55,7 @@ Keys: `1`–`7` switch tabs, `R` runs the backtest.
 ```bash
 uv sync
 .venv/bin/signaldesk                  # http://localhost:8140
-.venv/bin/python -m pytest -q         # 24 tests: no look-ahead, next-open timing, caps, DSR, broker guards, agent hygiene, auto-rebalance, track record
+.venv/bin/python -m pytest -q         # 29 tests: no look-ahead, next-open timing, caps, DSR, broker guards, agent hygiene, auto-rebalance, track record, data freshness
 ```
 
 Config (env or `.env`, mode 600): `SD_LLM_API_KEY`, `SD_LLM_BASE_URL` (default: the homelab
@@ -70,8 +70,8 @@ Deployed as `deploy/signal-desk.service` (systemd, port 8140).
 **Auto-rebalance** (paper only): `deploy/signal-desk-autorebalance.timer` runs
 `.venv/bin/signaldesk-autorebalance` weekdays at 06:45, after market-lab's 02:15 lake top-up. It trades
 the paper book to the default strategy only on the backtest's decision bars (every `rebalance_days`
-bars from the backtest's first bar), once per bar, through the same guarded broker. Stale data (newest
-bar > 5 days old) exits non-zero without trading. `--dry-run` shows the orders; `--force` trades now.
+bars from the backtest's first bar), once per bar, through the same guarded broker. `--dry-run` shows
+the orders; `--force` trades now.
 Switch it off on the Paper Book tab.
 
 **Track record:** the same job marks the paper book at each daily close (table `track`, one row per bar,
@@ -79,6 +79,29 @@ even with auto-rebalance off; opening the Paper Book tab also marks it, so a mis
 while the bar is still the latest). `/api/paper/track` lines it up with SPY and 60/40 (price returns,
 like the book), the default backtest over the same dates (implementation shortfall), and a ±1σ cone
 from the in-sample backtest. Reset account ends the run and starts a new one; marks are never deleted.
+
+**Data freshness** (`signaldesk/freshness.py`): market-lab's lake job exits 0 even when downloads fail,
+and the panel loader forward-fills short gaps, so a single ETF missing a day used to be invisible. The
+06:45 job compares every ETF's newest *real* bar (`Panel.last_bar`, taken before the fill) with the
+last NYSE session that should have landed (`signaldesk/sessions.py`, rule-based holidays), or the
+newest bar any ETF has, whichever is later. ETFs that are behind get re-fetched through market-lab
+(`bulk_ingest.py 10d 50 --symbols ...`), twice, 90 s apart. If any are still behind, it logs
+`DATA_STALE`, skips the mark and any trades, emails an alert and exits 1. It sends one email per problem
+and an all-clear when the data recovers. The header data pill turns amber (one session behind) or red
+(two or more, a missing ETF, or all of them), and the Paper Book tab names the ETFs. Page views don't
+mark while data is behind.
+
+Email goes over SMTP (`signaldesk/notify.py`). With Gmail, create an app password (Google Account →
+Security → 2-Step Verification → App passwords) and add to `.env`:
+
+```
+SD_SMTP_USER=you@gmail.com
+SD_SMTP_PASSWORD=xxxx xxxx xxxx xxxx
+# SD_ALERT_TO=...   defaults to SD_SMTP_USER
+```
+
+then run `.venv/bin/signaldesk-alert-test` to check. Unconfigured is not an error: the alert is logged
+as `ALERT_NOT_SENT` and the dashboard says so.
 
 ## Known limits
 

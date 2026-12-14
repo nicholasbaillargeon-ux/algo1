@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -25,6 +25,9 @@ class Panel:
     raw_close: pd.DataFrame
     volume: pd.DataFrame
     loaded_at: float
+    # Each symbol's newest real bar, taken before the holiday forward-fill below can paper over a
+    # missing day. signaldesk.freshness reads it; a symbol absent from the lake is absent here.
+    last_bar: dict[str, pd.Timestamp] = field(default_factory=dict)
 
     @property
     def symbols(self) -> list[str]:
@@ -64,7 +67,8 @@ def _build(symbols: list[str]) -> Panel:
         return w.ffill(limit=3) if col != "volume" else w
 
     return Panel(wide("open"), wide("high"), wide("low"), wide("close"),
-                 wide("raw_close"), wide("volume"), time.time())
+                 wide("raw_close"), wide("volume"), time.time(),
+                 {s: f.index[-1] for s, f in frames.items() if len(f)})
 
 
 _lock = threading.Lock()

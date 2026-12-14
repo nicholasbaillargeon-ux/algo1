@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agents, autotrade, paper
+from . import agents, autotrade, freshness, notify, paper
 from . import track as track_mod
 from .backtest import (benchmarks, deflated_sharpe, drawdown, metrics, monthly_table,
                        rolling_sharpe, simulate)
@@ -114,7 +114,7 @@ async def meta():
     with paper.db() as c:
         n = c.execute("SELECT COUNT(*) n FROM trials").fetchone()["n"]
         peeks = c.execute("SELECT COUNT(*) n FROM peeks").fetchone()["n"]
-    return J({"as_of": str(p.as_of.date()), "universe": UNIVERSE, "available": p.symbols,
+    return J({"as_of": str(p.as_of.date()), "freshness": _fresh(p), "universe": UNIVERSE, "available": p.symbols,
               "defaults": StrategyParams().__dict__, "trials": n, "builder_trials": BUILDER_TRIALS,
               "peeks": peeks, "llm": await agents.llm_status()})
 
@@ -176,6 +176,15 @@ def backtest(req: BTReq):
         "returns_hist": np.histogram(view.pct_change().dropna().clip(-0.05, 0.05), bins=50, range=(-0.05, 0.05))[0].tolist(),
     }
     return J(out)
+
+
+def _fresh(p):
+    fr = freshness.check(p)
+    st = autotrade.state()
+    fr["last_job"] = st.get("freshness")            # what the 06:45 job saw, and its re-fetch attempts
+    fr["alert"] = st.get("alert")
+    fr["email"] = notify.configured()
+    return fr
 
 
 def _prices(p):
@@ -268,8 +277,10 @@ class RebalReq(BaseModel):
 @app.get("/api/paper")
 def paper_state():
     p = get_panel()
-    paper.mark(str(p.as_of.date()), _prices(p))  # keeps the record current if the timer missed a day
-    return J({"account": paper.account(_prices(p)), "orders": paper.orders(),
+    fr = _fresh(p)
+    if fr["level"] == "ok":  # keeps the record current if the timer missed a day; never at an old price
+        paper.mark(str(p.as_of.date()), _prices(p))
+    return J({"account": paper.account(_prices(p)), "freshness": fr, "orders": paper.orders(),
               "audit": paper.audit_log(), "equity": paper.equity_history(), "as_of": str(p.as_of.date()),
               "auto": autotrade.state()})
 

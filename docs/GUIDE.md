@@ -229,6 +229,15 @@ Pick a fund (it defaults to the strategy's biggest position), then press **Conve
 
 Equity (total value), Cash, Day P&L (today's gain or loss), Total P&L (since the account started) and Invested (% in positions).
 
+### Price data warning (only when something is wrong)
+
+**Simplest terms:** a yellow or red bar at the top of this page means some ETFs don't have the latest closing price, so the account isn't being valued or traded until they do.
+
+- **Yellow:** some ETFs are one trading day behind. Usually Yahoo Finance was slow or rate-limited, or sent a bad price that market-lab rejected. It normally fixes itself at the next nightly download.
+- **Red:** an ETF is two or more days behind, is missing entirely, or *every* ETF is behind (the nightly download failed).
+- It lists each lagging ETF and its last price date, the result of the last re-download, and whether the alert email went out.
+- The **data** indicator at the top right of every page shows the same thing: green, yellow or red, with "N behind".
+
 ### Live track record (big chart, under the tiles)
 
 **Simplest terms:** how the practice account has done since it started, next to what you'd have made just buying SPY or a 60/40 mix, and next to what the backtest said to expect.
@@ -263,7 +272,7 @@ When on, every order is fully checked and logged but **never filled**. Use it to
 - On a decision day it sends the orders that move the account to the **default** strategy's targets, marked **auto** in the order blotter. The settings in the left rail don't affect it, because those are for research. On other days it does nothing. If the account is completely empty, it buys straight away instead of waiting.
 - Every order passes the same safety checks as a manual one. If the kill switch is tripped, its buys are rejected. In shadow mode its orders are logged but not filled. Trades smaller than the 3% no-trade band are skipped on funds already held, as in the backtest.
 - It does **not** convene the Agent Desk. AI size multipliers only apply when you rebalance by hand.
-- If the newest price is more than 5 days old (the download failed), it refuses to trade and logs **AUTO_SKIPPED**.
+- Before anything else it checks that **every one of the 40 ETFs** has the latest day's closing price. If any are behind, it downloads just those again (twice, 90 seconds apart). If they're still behind, it **does nothing that day**: no track-record point, no trades. It logs **DATA_STALE** and emails you, rather than value or trade the account at an old price. You get one email per problem and an "all clear" email once it's fixed.
 - The card shows the last check, the next decision day, and the last automatic rebalance. The switch turns it off and on. Off is logged as **AUTO_DISABLED** in the audit log.
 - Fills still use the last close ± slippage. In the backtest the trade happens at the next morning's open, so the two differ by the overnight move.
 

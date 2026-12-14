@@ -4,8 +4,10 @@ Run once each weekday morning, after market-lab's nightly lake top-up, by
 deploy/signal-desk-autorebalance.timer. Each run:
 
 1. Re-reads the lake, so it sees the bar that arrived overnight.
-2. Stops if auto-rebalancing is switched off, if the data is stale (lake job
-   failed), or if this bar was already handled (holidays, re-runs).
+2. Checks every ETF has the bar it should (signaldesk.freshness). If some don't, re-fetches
+   just those through market-lab, twice; if they still don't, it audits DATA_STALE, emails an
+   alert (once per problem, plus an all-clear when fixed) and stops: no mark, no trades.
+   Then stops if auto-rebalancing is switched off, or if this bar was already handled.
 3. Works out whether the latest bar is a decision day on the backtest's
    calendar: every `rebalance_days` bars counted from the backtest's first
    bar, so the paper book trades on the same days the backtest does.
@@ -27,13 +29,14 @@ import time
 
 import pandas as pd
 
-from . import paper
+from . import freshness, notify, paper
 from .backtest import simulate
 from .data import get_panel
 from .execution import signal_sheet, trade_plan
 from .strategy import StrategyParams
 
-STALE_DAYS = 5  # a long weekend is 4 calendar days between bars
+REFETCH_ATTEMPTS = 2
+REFETCH_WAIT = 90  # seconds between attempts: Yahoo's rate limit is the usual cause
 DEFAULT_STATE = {"enabled": True}
 
 
@@ -56,6 +59,34 @@ def set_enabled(on: bool) -> dict:
     return st
 
 
+def _alert(st: dict, fr: dict, attempts: list[dict]) -> None:
+    """Email once per problem: a new expected bar or a different set of lagging ETFs is a new one."""
+    key = fr["expected"] + ":" + ",".join(sorted(b["symbol"] for b in fr["behind"]))
+    prev = st.get("alert") or {}
+    if prev.get("key") == key and prev.get("sent"):
+        return
+    n = len(fr["behind"])
+    subject = (f"price data stale: no ETF has the {fr['expected']} bar" if n == len(freshness.UNIVERSE)
+               else f"price data stale: {n} ETF{'s' if n > 1 else ''} missing the {fr['expected']} bar")
+    r = notify.send(subject, freshness.report(fr, attempts))
+    st["alert"] = {"key": key, "ts": time.time(), "open": True, **r}
+    with paper.db() as c:
+        paper._audit(c, "ALERT_SENT" if r["sent"] else "ALERT_NOT_SENT", {"subject": subject, **r})
+
+
+def _all_clear(st: dict, fr: dict, attempts: list[dict]) -> None:
+    prev = st.get("alert") or {}
+    if not prev.get("open"):
+        return
+    how = " after a re-fetch" if attempts else ""
+    r = notify.send(f"price data back to normal ({fr['expected']})",
+                    f"All {len(freshness.UNIVERSE)} ETFs have the {fr['expected']} bar again{how}. "
+                    "The track record and auto-rebalance carry on as normal from today.\n")
+    st["alert"] = {**prev, "open": False, "cleared": time.time()}
+    with paper.db() as c:
+        paper._audit(c, "ALERT_CLEARED", {"expected": fr["expected"], **r})
+
+
 def calendar(p, sim, prm: StrategyParams) -> dict:
     """Where the latest bar sits on the backtest's rebalance calendar."""
     idx = p.close.index
@@ -69,7 +100,7 @@ def calendar(p, sim, prm: StrategyParams) -> dict:
 def run(force: bool = False, dry_run: bool = False, now: pd.Timestamp | None = None) -> dict:
     paper.init()
     st = state()
-    now = now or pd.Timestamp.now().normalize()
+    now = now if now is not None else pd.Timestamp.now()
     st["last_check"] = time.time()
 
     def finish(result: str, **extra) -> dict:
@@ -80,12 +111,28 @@ def run(force: bool = False, dry_run: bool = False, now: pd.Timestamp | None = N
         return {"result": result, **extra}
 
     p = get_panel(force=True)
+    fr = freshness.check(p, now)
+    attempts = []
+    if fr["level"] != "ok" and not dry_run:
+        for i in range(REFETCH_ATTEMPTS):
+            if i:
+                time.sleep(REFETCH_WAIT)
+            attempts.append(freshness.refetch([b["symbol"] for b in fr["behind"]]))
+            p = get_panel(force=True)
+            fr = freshness.check(p, now)
+            if fr["level"] == "ok":
+                break
+    st["freshness"] = {**fr, "refetch": attempts}
     as_of = p.as_of.normalize()
-    if (now - as_of).days > STALE_DAYS:
+    if fr["level"] != "ok":
         if not dry_run:
             with paper.db() as c:
-                paper._audit(c, "AUTO_SKIPPED", {"reason": "stale data", "as_of": str(as_of.date())})
-        return finish(f"stale: newest bar is {as_of.date()}; is the lake job running?", stale=True)
+                paper._audit(c, "DATA_STALE", {"expected": fr["expected"], "behind": [b["symbol"] for b in fr["behind"]],
+                                               "refetch": attempts})
+            _alert(st, fr, attempts)
+        return finish(f"stale: {fr['summary']}; no mark, no trades", stale=True)
+    if not dry_run:
+        _all_clear(st, fr, attempts)
 
     # The track record is marked every weekday, whether or not auto-rebalancing is on.
     prices = {s: float(p.raw_close[s].dropna().iloc[-1]) for s in p.symbols}

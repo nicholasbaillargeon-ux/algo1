@@ -15,7 +15,7 @@
     <div><div class="name">SIGNAL DESK</div><div class="tag">multi-signal ETF allocator · evidence-gated</div></div>
   </div>
   <div class="pills">
-    <span class="pill" title="Last bar in market-lab's Parquet lake (refreshed nightly 02:15)"><span class="dot good"></span>data <b id="p-asof">—</b></span>
+    <span class="pill" id="p-data"><span class="dot good"></span>data <b id="p-asof">—</b></span>
     <span class="pill" id="p-llm" title="Agent desk model, checked against the LiteLLM catalogue (not just /models 200)"><span class="dot"></span>agents <b>…</b></span>
     <span class="pill" id="p-trials" title="Distinct strategy configurations backtested — every one deflates the Sharpe"><span class="dot warn"></span>trials <b>—</b></span>
     <span class="pill" id="p-seal"><span class="dot good"></span>holdout <b>SEALED</b></span>
@@ -136,6 +136,7 @@
 
     <!-- PAPER -->
     <section class="view" id="view-paper">
+      <div class="killbox" id="freshbox" style="display:none;margin-bottom:14px"></div>
       <div class="kpis" id="pp-kpis" style="grid-template-columns:repeat(5,1fr)"></div>
       <div class="card" style="margin-bottom:14px">
         <div class="card-head"><div><h3>Live track record</h3><div class="sub" id="tr-sub">The paper book marked at every daily close, against what it could have been and what the backtest promised</div></div>
