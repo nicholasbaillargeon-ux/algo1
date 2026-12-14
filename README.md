@@ -14,7 +14,7 @@ Research and **paper simulation only**: nothing here reaches a broker.
 
 ## The algorithm
 
-A long-only, cross-asset ETF allocator over 26 liquid ETFs from market-lab's Parquet lake.
+A long-only, cross-asset ETF allocator over 40 liquid ETFs from market-lab's Parquet lake.
 
 1. **Signals** (each in [-1, 1], computed at the close of day *t*):
    - *Trend*: 1/3/6/12-month returns ÷ their vol-implied standard error, through tanh.
@@ -30,7 +30,9 @@ Defaults: trend 0.5 / revert 0.2 / rank 0.3, 6 names, 10% vol, 10-day rebalance,
 Five configurations were run while choosing them. They are seeded into the trial log, so the
 Deflated Sharpe counts them from the first page load.
 
-**Honest result:** in-sample (2011 → Dec 2024) Sharpe ≈ 0.60, max DD ≈ −21%. That is below SPY
+**Honest result:** in-sample (2011 → Dec 2024) Sharpe ≈ 0.55, max DD ≈ −22% on the 40-fund
+universe (0.59 / −20% on the original 26; the ten country and four factor ETFs did not help and were
+kept anyway rather than pruned to fit). That is below SPY
 buy-and-hold (0.85) and the 60/40 (0.72) on Sharpe, with about half SPY's drawdown. The edge
 roughly halves at 20 bps/side. The app shows this rather than tuning it away.
 

@@ -13,7 +13,7 @@ const ICON = {
   warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbb315" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg>',
 };
 const CATS = [C.s1, C.s2, C.s3, C.s4, C.s5, C.s6, C.s7, C.s8];
-const CLASS_ORDER = ["US Equity", "Intl Equity", "Sector", "Rates", "Credit", "Commodity", "Real Estate"];
+const CLASS_ORDER = ["US Equity", "Factor", "Intl Equity", "Sector", "Rates", "Credit", "Commodity", "Real Estate"];
 const PARAM_KEYS = ["w_trend", "w_revert", "w_rank", "top_n", "threshold", "target_vol", "max_weight", "max_gross", "band", "cost_bps", "holdout_months"];
 
 // ------------------------------------------------------------------ formatting
@@ -668,7 +668,7 @@ const TOOLBOX = [
       ["Cost cliff, stress replay, VaR/CVaR", "Risk tab", "Ch.18 11_cost_cliff · Ch.19 01_var_cvar, 06_stress_testing."],
       ["Adversarial debate + abstention", "Agent Desk", "Ch.24 04_research_agent, 05_aggregation_math (log-odds pooling), 07_adversarial_debate (gap tracking, consensus)."],
       ["SafeBroker + order state machine", "paper.py", "Ch.25 03/04 (shadow mode, position/order/daily-loss limits, persisted risk state, kill switch) and 07_order_state_machine."],
-      ["ETF case study", "config.UNIVERSE", "case_studies/etfs: a cross-asset daily universe. Here, the 26 liquid ETFs market-lab's lake carries."],
+      ["ETF case study", "config.UNIVERSE", "case_studies/etfs: a cross-asset daily universe. Here, 40 liquid ETFs from market-lab's lake, single countries and factors included."],
     ], skipped: "Libraries: ml4t-backtest / ml4t-live / ml4t-diagnostic carry these patterns as packages (ml4trading.io/libraries), and 61 agent skills live in github.com/ml4t/skills." },
   { repo: "awesome-quant", url: "https://github.com/wilsonfreitas/awesome-quant", lic: "list", blurb: "A curated index of 800+ quant libraries across languages. Used here as a shopping list.",
     items: [

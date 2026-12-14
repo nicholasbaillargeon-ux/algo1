@@ -41,7 +41,12 @@ settings.data_dir.mkdir(parents=True, exist_ok=True)
 # Cross-asset ETF universe (ML4T's ETF case study is the template: liquid, multi-asset, daily).
 UNIVERSE: dict[str, str] = {
     "SPY": "US Equity", "QQQ": "US Equity", "IWM": "US Equity",
+    "MTUM": "Factor", "VLUE": "Factor", "QUAL": "Factor", "USMV": "Factor",
     "EFA": "Intl Equity", "EEM": "Intl Equity", "VGK": "Intl Equity", "EWJ": "Intl Equity",
+    # single-country funds; all start 2015 in the lake, all trade >$40M/day
+    "EWG": "Intl Equity", "EWU": "Intl Equity", "EWC": "Intl Equity", "EWA": "Intl Equity",
+    "EWH": "Intl Equity", "EWY": "Intl Equity", "EWT": "Intl Equity", "FXI": "Intl Equity",
+    "INDA": "Intl Equity", "EWZ": "Intl Equity",
     "XLK": "Sector", "XLF": "Sector", "XLE": "Sector", "XLV": "Sector", "XLU": "Sector",
     "XLP": "Sector", "XLI": "Sector", "XLY": "Sector", "XLB": "Sector",
     "TLT": "Rates", "IEF": "Rates", "SHY": "Rates", "TIP": "Rates",

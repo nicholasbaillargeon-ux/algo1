@@ -3,16 +3,16 @@
 What every page does, in plain terms and in depth.
 
 > Numbers in this guide come from a fresh run on **2026-12-14**: data through **2026-12-11**,
-> default settings, holdout sealed, all 15 tests passing. They will drift as new data arrives
+> default settings on the 40-fund universe, holdout sealed, all 15 tests passing. They will drift as new data arrives
 > and as settings change.
 
 ---
 
 ## Start here: what Signal Desk is
 
-**Simplest terms:** Signal Desk is a control room for one trading strategy. The strategy decides which of 26 investment funds to own and how much of each. The app shows how that strategy would have done in the past, what it wants to own today, and what two AI analysts think of it. It also lets you practise trading it with $100,000 of fake money.
+**Simplest terms:** Signal Desk is a control room for one trading strategy. The strategy decides which of 40 investment funds to own and how much of each. The app shows how that strategy would have done in the past, what it wants to own today, and what two AI analysts think of it. It also lets you practise trading it with $100,000 of fake money.
 
-**In more depth:** the strategy trades only **ETFs** (exchange-traded funds). An ETF is one ticker that holds a basket of things: all US stocks (SPY), US healthcare companies (XLV), long-term US government bonds (TLT), gold (GLD), and so on. The 26 ETFs cover US stocks, international stocks, US sectors, bonds, credit, commodities and real estate. Spreading across these asset classes is what lets the strategy dodge some crashes.
+**In more depth:** the strategy trades only **ETFs** (exchange-traded funds). An ETF is one ticker that holds a basket of things: all US stocks (SPY), US healthcare companies (XLV), long-term US government bonds (TLT), gold (GLD), and so on. The 40 ETFs cover US stocks, factor tilts (momentum, value, quality, low volatility), international stocks including ten single countries, US sectors, bonds, credit, commodities and real estate. Spreading across these asset classes is what lets the strategy dodge some crashes.
 
 Every trading day, at the close, the strategy scores each ETF using three questions:
 
@@ -28,9 +28,9 @@ It blends the three scores, buys the top-scoring funds, and sizes them so the wh
 
 | | Strategy | SPY (S&P 500) | 60/40 stocks/bonds |
 |---|---|---|---|
-| Yearly return (CAGR) | 5.4% | 13.9% | 6.2% |
-| Sharpe ratio (return per unit of risk) | 0.60 | 0.85 | 0.72 |
-| Worst fall from a peak | −20.8% | −33.7% | −21.0% |
+| Yearly return (CAGR) | 5.1% | 13.9% | 6.2% |
+| Sharpe ratio (return per unit of risk) | 0.55 | 0.85 | 0.72 |
+| Worst fall from a peak | −22.0% | −33.7% | −21.0% |
 
 So the strategy is **safer than the S&P 500 but earns much less, and is slightly worse than a plain 60/40 portfolio**. It's a working, honest system, not a money machine. The app is built so you can see that, not hide it.
 
@@ -50,7 +50,7 @@ So the strategy is **safer than the S&P 500 but earns much less, and is slightly
 | No-trade band | Skip trades smaller than this. It avoids paying fees to nudge a position slightly. | 3% |
 | Cost per side | Trading cost assumed on every buy and sell | 5 bps (0.05%) |
 | Holdout | How many recent months are hidden from you (see Page 1) | 24 months |
-| Universe | Click a fund to exclude it. Struck-through means excluded. | all 26 |
+| Universe | Click a fund to exclude it. Struck-through means excluded. | all 40 |
 
 Press **Run backtest** (or the `R` key) after changing anything. Your settings are remembered in your browser. **Reset to defaults** puts everything back.
 
@@ -74,7 +74,7 @@ Press **Run backtest** (or the `R` key) after changing anything. Your settings a
 **1. The holdout banner (the lock).**
 The most recent 24 months of history are **hidden on purpose**. Here's why. If you tweak settings while watching the results, you will always find a combination that looks great on the past, because you are fitting to noise. The only fair test is data you never looked at while tweaking. So the app hides the end of the data until you're done.
 - **Unseal holdout** reveals those 24 months. The app asks you to confirm, then logs it as a "peek". The banner turns amber, and every tile shows a second amber "holdout" number.
-- After you peek, any further tweaking makes the hidden period useless as a test, because you've now seen it. The peek counter keeps you honest. It currently reads **1**, from a check during the build (holdout Sharpe was ≈0.57, close to the 0.60 in-sample, which is a good sign).
+- After you peek, any further tweaking makes the hidden period useless as a test, because you've now seen it. The peek counter keeps you honest. It currently reads **1**, from a check during the build on the original 26-fund universe (holdout Sharpe was ≈0.57, close to the 0.60 in-sample there, which is a good sign). The holdout has not been opened since the country and factor funds were added.
 - **Re-seal** hides the period again, but the peek stays counted.
 - The thin bar shows the split: blue is the period you're tuning on, striped is the hidden period.
 
@@ -82,15 +82,15 @@ The most recent 24 months of history are **hidden on purpose**. Here's why. If y
 
 | Tile | Simplest meaning | Current value |
 |---|---|---|
-| **CAGR** | Average yearly growth | +5.4% |
-| **Sharpe** (highlighted) | Return earned per unit of bumpiness. Above 1 is very good, around 0.5 is ordinary. | 0.60 |
-| **Deflated Sharpe** | The probability the strategy is *genuinely* good rather than a lucky pick from all the settings you've tried. 95%+ is the usual bar. | 97.7% over 6 trials |
-| **Max drawdown** | The worst peak-to-bottom fall you would have sat through | −20.8% |
-| **Volatility** | How much it swings per year. It should sit near the target. | 9.7% (target 10%) |
-| **Turnover / yr** | How much of the portfolio is traded per year, and what that costs | 4.1× a year ≈ 0.41% per year in fees |
-| **Avg gross** | How invested it is on average; the rest is cash | 76% |
+| **CAGR** | Average yearly growth | +5.1% |
+| **Sharpe** (highlighted) | Return earned per unit of bumpiness. Above 1 is very good, around 0.5 is ordinary. | 0.55 |
+| **Deflated Sharpe** | The probability the strategy is *genuinely* good rather than a lucky pick from all the settings you've tried. 95%+ is the usual bar. | 96.6% over 8 trials |
+| **Max drawdown** | The worst peak-to-bottom fall you would have sat through | −22.0% |
+| **Volatility** | How much it swings per year. It should sit near the target. | 9.9% (target 10%) |
+| **Turnover / yr** | How much of the portfolio is traded per year, and what that costs | 4.8× a year ≈ 0.48% per year in fees |
+| **Avg gross** | How invested it is on average; the rest is cash | 75% |
 
-**More on the Deflated Sharpe.** Imagine flipping a coin 10 times: getting 8 heads is impressive. Now imagine 200 people each flipping 10 times: someone getting 8 heads is expected. Testing 200 strategy settings and keeping the best one is the second situation. This tile counts every distinct setting combination ever run (the **trials** pill) and raises the bar accordingly. Five of the six trials are the settings tried when choosing the defaults; the sixth is the defaults themselves. Each new combination you run adds one. Re-running the same settings doesn't. The meter is green at 95% and above, amber from 80%, and red below.
+**More on the Deflated Sharpe.** Imagine flipping a coin 10 times: getting 8 heads is impressive. Now imagine 200 people each flipping 10 times: someone getting 8 heads is expected. Testing 200 strategy settings and keeping the best one is the second situation. This tile counts every distinct setting combination ever run (the **trials** pill) and raises the bar accordingly. On a fresh install there are six: five settings tried when choosing the defaults, plus the defaults themselves. This install shows eight, because the defaults on the old 26-fund universe and one other run from before the universe grew still count. Changing the universe counts as a new trial, the same as changing any other setting. Each new combination you run adds one. Re-running the same settings doesn't. The meter is green at 95% and above, amber from 80%, and red below.
 
 **3. Equity curve (the main chart).** This is what $1 invested in January 2011 would have grown to. Blue is the strategy, orange is SPY, and teal is 60/40. The legend shows each line's value at the point you hover over. The **log scale** box (on by default) makes equal percentage moves look equally tall, which is the fair way to compare over 14 years. Drag to pan and scroll to zoom. If you've unsealed, the hidden period is tinted amber and marked "holdout".
 
@@ -112,9 +112,9 @@ The most recent 24 months of history are **hidden on purpose**. Here's why. If y
 
 | Tile | Meaning | Current |
 |---|---|---|
-| Gross exposure | How much of the account it wants invested | 78.8% |
+| Gross exposure | How much of the account it wants invested | 79.1% |
 | Positions | How many funds it wants (out of the max) | 6 of 6 |
-| Cash | The rest, held in cash | 21.2% |
+| Cash | The rest, held in cash | 20.9% |
 | Largest weight | The biggest single position | XLV (healthcare) 23% |
 | Paper equity | The practice account's value, used to size the tickets | ≈$99,984 |
 
@@ -132,7 +132,7 @@ One row per ETF, sorted best score to worst, all as of the last close. **Rows wi
 | **Target weight** | How much of the portfolio it wants in this fund |
 | ◫ ⚖ | ◫ opens this fund on the Chart page; ⚖ sends it to the Agent Desk |
 
-**Picks as of 2026-12-11:** XLV (healthcare) 23.4%, XLP (consumer staples) 22.5%, VNQ (real estate) 9.9%, XLE (energy) 8.5%, DBC (commodities) 8.5%, USO (oil) 6.1%. Reading the bars explains them. Healthcare and staples have just dipped inside a healthy uptrend (strong **Revert**), while oil and energy have the best 12-month records (strong **Rank**). Broad stocks (SPY, QQQ) score negative because their short-term trend has turned down.
+**Picks as of 2026-12-11:** XLV (healthcare) 23.0%, XLP (consumer staples) 22.8%, USMV (US low-volatility stocks) 16.4%, XLE (energy) 7.4%, USO (oil) 6.3%, EWY (South Korea) 3.1%. Reading the bars explains them. Healthcare, staples and low-volatility stocks have just dipped inside a healthy uptrend (strong **Revert**), while oil, energy and Korea have some of the best 12-month records (strong **Rank**). Korea gets a small slice because it is very jumpy (63% a year), and positions shrink as volatility rises. Value (VLUE) and Taiwan (EWT) rank well too but miss the cut because their trend has turned down. Broad stocks (SPY, QQQ) score negative because their short-term trend has turned down.
 
 ### Trade tickets (Execution Trader)
 
@@ -149,7 +149,7 @@ One card per position the strategy wants. Each card is a complete, ready-to-plac
 | ADV 30D | Average dollars traded per day in this fund | Must be at least 10× your position, or the ticket says **PASS** (too illiquid to trade cleanly) |
 | DESK | Shown only if the Agent Desk changed the size | e.g. "size ×0.5" |
 
-The small bar at the top of each card is a picture of the trade: red from stop to entry (what you risk), blue from entry to target (what you aim for), and the white tick is the entry. Example: **XLV**, buy 130 shares at $179.46 ($23,330, 23.3%), stop $174.59, target $189.20, risking $633 (0.63%).
+The small bar at the top of each card is a picture of the trade: red from stop to entry (what you risk), blue from entry to target (what you aim for), and the white tick is the entry. Example: **XLV**, buy 128 shares at $179.46 ($22,971, 23.0%), stop $174.59, target $189.20, risking $624 (0.62%).
 
 ---
 
@@ -288,18 +288,18 @@ A permanent, append-only record of *everything*: account opened, each order crea
 
 | Tile | Simplest meaning | Value |
 |---|---|---|
-| **VaR 95% (1d)** | On a bad day, the 1-in-20 kind, you lose at least this much | −1.00% |
-| **CVaR 95% (1d)** | On those bad days, the *average* loss | −1.53% |
-| **Sortino** | Like Sharpe, but it only counts *downward* swings as risk | 0.72 |
-| **Calmar** | Yearly return ÷ worst drawdown; how much you're paid per unit of pain | 0.26 |
-| **Skew** | Negative means occasional big down days are likelier than big up days | −0.79 |
-| **Kurtosis** | Normal = 3; higher means more extreme days than a bell curve predicts | 10.3 |
+| **VaR 95% (1d)** | On a bad day, the 1-in-20 kind, you lose at least this much | −1.01% |
+| **CVaR 95% (1d)** | On those bad days, the *average* loss | −1.58% |
+| **Sortino** | Like Sharpe, but it only counts *downward* swings as risk | 0.67 |
+| **Calmar** | Yearly return ÷ worst drawdown; how much you're paid per unit of pain | 0.23 |
+| **Skew** | Negative means occasional big down days are likelier than big up days | −0.77 |
+| **Kurtosis** | Normal = 3; higher means more extreme days than a bell curve predicts | 10.2 |
 
 The last two say this strategy, like most, has **fat tails**: mostly quiet, with occasional sharp drops. Plan for those, not the average.
 
 ### Underwater curve
 
-How far below its previous high the strategy was on each day. 0% means at a new high, and the deepest dip (about −21%, in 2020) is the max drawdown. The width of each dip matters as much as its depth: it shows how long you'd have waited to get back to even.
+How far below its previous high the strategy was on each day. 0% means at a new high, and the deepest dip (about −22%, in March 2020) is the max drawdown. The width of each dip matters as much as its depth: it shows how long you'd have waited to get back to even.
 
 ### Cost sensitivity
 
@@ -307,9 +307,9 @@ The same strategy re-run at six different trading costs. The bright bar is the c
 
 | Cost per trade | 0 bps | 2 | **5** | 10 | 20 | 40 |
 |---|---|---|---|---|---|---|
-| Sharpe | 0.64 | 0.62 | **0.60** | 0.55 | 0.47 | 0.30 |
+| Sharpe | 0.60 | 0.58 | **0.55** | 0.50 | 0.41 | 0.21 |
 
-Because the strategy trades about 4× a year, costs matter. With a cheap broker and liquid ETFs (5 bps or less) it's fine. At 20 bps or more, half the edge is gone.
+Because the strategy trades about 5× a year, costs matter. With a cheap broker and liquid ETFs (5 bps or less) it's fine. At 20 bps or more, half the edge is gone.
 
 ### Historical stress replay
 
@@ -318,11 +318,11 @@ How the strategy did during six real market shocks, next to SPY and 60/40. The b
 | Event | Strategy | SPY |
 |---|---|---|
 | Aug 2015 China devaluation | −7.1% | −11.1% |
-| Q4 2018 selloff | −13.0% | −19.2% |
-| COVID crash (Feb–Mar 2020) | −16.3% | −33.7% |
-| COVID rebound (Mar–Jun 2020) | +3.2% | +45.0% |
-| 2022 rate shock | −2.7% | −24.5% |
-| SVB bank stress (Mar 2023) | −3.8% | −1.9% |
+| Q4 2018 selloff | −13.6% | −19.2% |
+| COVID crash (Feb–Mar 2020) | −17.7% | −33.7% |
+| COVID rebound (Mar–Jun 2020) | +2.9% | +45.0% |
+| 2022 rate shock | −6.5% | −24.5% |
+| SVB bank stress (Mar 2023) | −3.7% | −1.9% |
 
 **The story in one line:** it lost about half as much as the S&P 500 in crashes, and almost nothing in 2022, but it badly **missed the 2020 rebound**. That's the trade-off of a trend-following, volatility-controlled strategy: it steps aside when markets are violent, which protects you on the way down and costs you on sharp recoveries. If a window falls inside the sealed holdout, it shows as locked.
 
@@ -359,7 +359,7 @@ Three cards, one per source repo. Each lists what was taken, a blue tag naming t
 - **Cost cliff, VaR/CVaR and crisis replay**, which became the Risk page.
 - **Adversarial bull/bear debate with abstention** and **log-odds blending**, which became the Agent Desk.
 - **SafeBroker and the order state machine**, which became the Paper Book.
-- The **ETF case study**, which shaped the 26-fund universe.
+- The **ETF case study**, which shaped the cross-asset universe.
 
 **[awesome-quant](https://github.com/wilsonfreitas/awesome-quant)** (a curated list of 800+ quant tools):
 - **TradingView Lightweight Charts**, which powers every price and line chart.

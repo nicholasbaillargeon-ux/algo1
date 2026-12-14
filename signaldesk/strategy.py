@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 import pandas as pd
 
+from .config import UNIVERSE
 from .data import Panel
 
 ANN = 252
@@ -50,7 +51,7 @@ class StrategyParams:
             if hasattr(p, k) and v is not None:
                 cur = getattr(p, k)
                 setattr(p, k, type(cur)(v) if not isinstance(cur, list) else list(v))
-        p.top_n = max(1, min(p.top_n, 26))
+        p.top_n = max(1, min(p.top_n, len(UNIVERSE)))
         p.rebalance_days = max(1, min(p.rebalance_days, 63))
         p.max_weight = min(max(p.max_weight, 0.05), 1.0)
         p.max_gross = min(max(p.max_gross, 0.1), 2.0)
@@ -60,7 +61,8 @@ class StrategyParams:
     def key(self) -> str:
         d = asdict(self)
         d.pop("holdout_months")  # changing the boundary is not a new strategy trial
-        d["universe"] = sorted(d["universe"])
+        # "all" is spelled out, so growing the universe is logged as a new trial
+        d["universe"] = sorted(d["universe"] or UNIVERSE)
         return repr(sorted(d.items()))
 
 
