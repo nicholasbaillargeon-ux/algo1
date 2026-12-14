@@ -10,6 +10,8 @@ A trading-algorithm workstation built from what three repos do best:
 
 Research and **paper simulation only**: nothing here reaches a broker.
 
+**New here? Read the [User Guide](docs/GUIDE.md)**: what every page does, in plain terms and in depth.
+
 ## The algorithm
 
 A long-only, cross-asset ETF allocator over 26 liquid ETFs from market-lab's Parquet lake.
