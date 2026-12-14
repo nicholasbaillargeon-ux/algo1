@@ -3,7 +3,7 @@
 What every page does, in plain terms and in depth.
 
 > Numbers in this guide come from a fresh run on **2026-12-14**: data through **2026-12-11**,
-> default settings on the 40-fund universe, holdout sealed, all 15 tests passing. They will drift as new data arrives
+> default settings on the 40-fund universe, holdout sealed, all 15 tests passing at the time. They will drift as new data arrives
 > and as settings change.
 
 ---
@@ -240,6 +240,18 @@ Equity (total value), Cash, Day P&L (today's gain or loss), Total P&L (since the
 ### Shadow mode (toggle, right)
 
 When on, every order is fully checked and logged but **never filled**. Use it to watch what the system *would* do without changing the account. Shadowed orders show a purple **SHADOW** tag.
+
+### Auto-rebalance (switch, full width)
+
+**Simplest terms:** when it's on, the practice account follows the strategy by itself. You don't have to press anything.
+
+- Every weekday at **06:45**, after the nightly price download, a background job checks whether the newest closing price is a **decision day**. That means every 10th trading day, on exactly the same calendar the backtest uses, so the practice account trades on the same days the backtest would have.
+- On a decision day it sends the orders that move the account to the **default** strategy's targets, marked **auto** in the order blotter. The settings in the left rail don't affect it, because those are for research. On other days it does nothing. If the account is completely empty, it buys straight away instead of waiting.
+- Every order passes the same safety checks as a manual one. If the kill switch is tripped, its buys are rejected. In shadow mode its orders are logged but not filled. Trades smaller than the 3% no-trade band are skipped on funds already held, as in the backtest.
+- It does **not** convene the Agent Desk. AI size multipliers only apply when you rebalance by hand.
+- If the newest price is more than 5 days old (the download failed), it refuses to trade and logs **AUTO_SKIPPED**.
+- The card shows the last check, the next decision day, and the last automatic rebalance. The switch turns it off and on. Off is logged as **AUTO_DISABLED** in the audit log.
+- Fills still use the last close ± slippage. In the backtest the trade happens at the next morning's open, so the two differ by the overnight move.
 
 ### Rebalance to strategy
 

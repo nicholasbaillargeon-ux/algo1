@@ -1,0 +1,9 @@
+[Unit]
+Description=Signal Desk paper auto-rebalance, weekdays after the nightly lake top-up (02:15-02:40)
+
+[Timer]
+OnCalendar=Mon..Fri 06:45
+Persistent=true
+
+[Install]
+WantedBy=timers.target

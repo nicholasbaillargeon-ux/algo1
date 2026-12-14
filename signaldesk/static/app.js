@@ -589,6 +589,14 @@ function renderPaper() {
   $("ks-trip")?.addEventListener("click", () => kill(true, false));
   $("ks-flat")?.addEventListener("click", () => { if (confirm("Trip the kill switch and sell every position at the last close?")) kill(true, true); });
   $("shadow").classList.toggle("on", !!a.shadow_mode);
+  const au = p.auto || {}, on = au.enabled !== false, lr = au.last_rebalance;
+  const ago = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
+  $("autobox").innerHTML = `<span class="dot ${!on ? "" : au.stale ? "crit" : "good"}" style="width:12px;height:12px"></span>
+    <div style="min-width:0"><div style="font-weight:600">Auto-rebalance ${on ? "ON" : "OFF"}</div>
+      <div class="sub" style="margin:0">Weekdays 06:45 after the nightly data update, the book trades to the default strategy on its own ${S.meta?.defaults?.rebalance_days ?? 10}-trading-day calendar. Same guards as a manual order; agent-desk multipliers are not applied.</div>
+      <div class="sub" style="margin:4px 0 0">Last check ${ago(au.last_check)}${au.last_result ? ": " + esc(au.last_result) : ""}${au.next_bar ? ` · next decision bar: ${au.days_left ? `the ~${au.next_bar} close, ${au.days_left} trading day${au.days_left > 1 ? "s" : ""} on (orders go in the morning after)` : "the latest bar"}` : ""}${lr ? ` · last rebalance ${ago(lr.ts)} on the ${lr.as_of} bar (${lr.FILLED} filled${lr.REJECTED ? `, ${lr.REJECTED} rejected` : ""})` : ""}</div></div>
+    <button class="switch ${on ? "on" : ""}" id="auto-sw" style="margin-left:auto" aria-label="toggle auto-rebalance"></button>`;
+  $("auto-sw").addEventListener("click", async () => { await api("api/paper/auto", { enabled: !on }); toast(`Auto-rebalance ${on ? "off" : "on"}`); loadPaper(); });
   $("limits").innerHTML = Object.entries(LIMIT_LABELS).map(([k, [l, f]]) => `<div class="field"><label>${l}</label><input data-lim="${k}" type="number" step="any" value="${f === "pct" ? +(a.limits[k] * 100).toFixed(2) : a.limits[k]}"${f === "pct" ? ' title="percent"' : ""}></div>`).join("");
   $("pp-pos").innerHTML = a.positions.length ? `<table><thead><tr><th>ETF</th><th class="r">Qty</th><th class="r">Avg</th><th class="r">Last</th><th class="r">Value</th><th class="r">Weight</th><th class="r">Unreal. P&L</th></tr></thead><tbody>${a.positions.map((x) => `
     <tr><td class="sym">${x.symbol}</td><td class="r num">${x.qty}</td><td class="r num">${num(x.avg_px)}</td><td class="r num">${num(x.last)}</td><td class="r num">${usd(x.mv)}</td><td class="r num">${pct(x.pct, 1)}</td><td class="r num ${cls(x.upl)}">${usd(x.upl, 2)}</td></tr>`).join("")}</tbody></table>` : `<div class="dim" style="padding:14px 0">Flat. Use “Rebalance to strategy” to build the book.</div>`;

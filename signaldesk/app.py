@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agents, paper
+from . import agents, autotrade, paper
 from .backtest import (benchmarks, deflated_sharpe, drawdown, metrics, monthly_table,
                        rolling_sharpe, simulate)
 from .config import UNIVERSE, settings
@@ -268,7 +268,13 @@ class RebalReq(BaseModel):
 def paper_state():
     p = get_panel()
     return J({"account": paper.account(_prices(p)), "orders": paper.orders(),
-              "audit": paper.audit_log(), "equity": paper.equity_history(), "as_of": str(p.as_of.date())})
+              "audit": paper.audit_log(), "equity": paper.equity_history(), "as_of": str(p.as_of.date()),
+              "auto": autotrade.state()})
+
+
+@app.post("/api/paper/auto")
+def paper_auto(body: dict):
+    return J(autotrade.set_enabled(bool(body.get("enabled"))))
 
 
 @app.post("/api/paper/order")

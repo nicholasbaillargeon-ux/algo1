@@ -44,7 +44,7 @@ roughly halves at 20 bps/side. The app shows this rather than tuning it away.
 | Signals & Plans | today's signal sheet (trend / revert / rank bars, sparklines, target weights) and Execution Trader tickets |
 | Chart | candles + SMA50/200, strategy entries/exits, ATR stop & 2R target lines, RSI, the strategy's weight over time |
 | Agent Desk | bull & bear argue from a numbered evidence pack over two rounds. Uncited claims are dropped, the probability gap and log-odds aggregate are plotted against the base rate, and the Execution Trader can only EXECUTE / REDUCE / PASS (size ×1 / ×0.5 / ×0). Full call trace with cost. |
-| Paper Book | SafeBroker-style simulated broker: kill switch (manual or auto on daily loss), shadow mode, position/order/daily-loss limits, explicit order state machine, append-only audit log, rebalance-to-strategy using the agent-desk multipliers |
+| Paper Book | SafeBroker-style simulated broker: kill switch (manual or auto on daily loss), shadow mode, position/order/daily-loss limits, explicit order state machine, append-only audit log, rebalance-to-strategy using the agent-desk multipliers, and a scheduled **auto-rebalance** on the backtest's own calendar (switchable) |
 | Risk | VaR/CVaR, underwater curve, cost sensitivity, crisis replay, return distribution, 60-day correlation matrix |
 | Toolbox | what was taken from each repo and where it lives, and what to add next |
 
@@ -55,7 +55,7 @@ Keys: `1`–`7` switch tabs, `R` runs the backtest.
 ```bash
 uv sync
 .venv/bin/signaldesk                  # http://localhost:8140
-.venv/bin/python -m pytest -q         # 15 tests: no look-ahead, next-open timing, caps, DSR, broker guards, agent hygiene
+.venv/bin/python -m pytest -q         # 21 tests: no look-ahead, next-open timing, caps, DSR, broker guards, agent hygiene, auto-rebalance
 ```
 
 Config (env or `.env`, mode 600): `SD_LLM_API_KEY`, `SD_LLM_BASE_URL` (default: the homelab
@@ -66,6 +66,13 @@ The header's agent pill reads the proxy's model **catalogue** and checks that th
 in it. `/v1/models` answers 200 even when a model has been retired.
 
 Deployed as `deploy/signal-desk.service` (systemd, port 8140).
+
+**Auto-rebalance** (paper only): `deploy/signal-desk-autorebalance.timer` runs
+`.venv/bin/signaldesk-autorebalance` weekdays at 06:45, after market-lab's 02:15 lake top-up. It trades
+the paper book to the default strategy only on the backtest's decision bars (every `rebalance_days`
+bars from the backtest's first bar), once per bar, through the same guarded broker. Stale data (newest
+bar > 5 days old) exits non-zero without trading. `--dry-run` shows the orders; `--force` trades now.
+Switch it off on the Paper Book tab.
 
 ## Known limits
 

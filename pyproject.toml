@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 signaldesk = "signaldesk.app:main"
+signaldesk-autorebalance = "signaldesk.autotrade:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

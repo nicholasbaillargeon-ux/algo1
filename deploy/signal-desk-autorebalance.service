@@ -1,0 +1,11 @@
+[Unit]
+Description=Signal Desk - rebalance the paper book on the strategy's calendar (paper only)
+After=marketlab-lake.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nbaillar
+WorkingDirectory=/home/nbaillar/signal-desk
+Environment=SD_LAKE_DIR=/home/nbaillar/market-lab/data/lake
+ExecStart=/home/nbaillar/signal-desk/.venv/bin/signaldesk-autorebalance
