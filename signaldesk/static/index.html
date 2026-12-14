@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Desk — multi-signal ETF allocator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311151c'/%3E%3Cpath d='M6 21l6-6 5 4 9-10' stroke='%23338ced' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="static/app.css">
+<script src="static/vendor/lightweight-charts.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#161b24" stroke="#2c3545"/><path d="M6 21l6-6 5 4 9-10" stroke="#338ced" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26" cy="9" r="2.4" fill="#e76624"/></svg>
+    <div><div class="name">SIGNAL DESK</div><div class="tag">multi-signal ETF allocator · evidence-gated</div></div>
+  </div>
+  <div class="pills">
+    <span class="pill" title="Last bar in market-lab's Parquet lake (refreshed nightly 02:15)"><span class="dot good"></span>data <b id="p-asof">—</b></span>
+    <span class="pill" id="p-llm" title="Agent desk model, checked against the LiteLLM catalogue (not just /models 200)"><span class="dot"></span>agents <b>…</b></span>
+    <span class="pill" id="p-trials" title="Distinct strategy configurations backtested — every one deflates the Sharpe"><span class="dot warn"></span>trials <b>—</b></span>
+    <span class="pill" id="p-seal"><span class="dot good"></span>holdout <b>SEALED</b></span>
+    <span class="pill" id="p-kill"><span class="dot good"></span>kill switch <b>ARMED</b></span>
+  </div>
+</header>
+<nav class="tabs" id="tabs">
+  <button class="tab active" data-v="strategy">Strategy <span class="k">1</span></button>
+  <button class="tab" data-v="signals">Signals &amp; Plans <span class="k">2</span></button>
+  <button class="tab" data-v="chart">Chart <span class="k">3</span></button>
+  <button class="tab" data-v="agents">Agent Desk <span class="k">4</span></button>
+  <button class="tab" data-v="paper">Paper Book <span class="k">5</span></button>
+  <button class="tab" data-v="risk">Risk <span class="k">6</span></button>
+  <button class="tab" data-v="toolbox">Toolbox <span class="k">7</span></button>
+</nav>
+
+<div class="shell">
+  <aside class="rail" id="rail">
+    <h4>Signal mix</h4>
+    <div class="mixbar" id="mixbar"></div>
+    <div class="mixlegend" id="mixlegend"></div>
+    <div class="ctl"><label>Trend <span class="v" id="v-w_trend"></span></label><input type="range" id="w_trend" min="0" max="1" step="0.05"></div>
+    <div class="ctl"><label>Mean reversion <span class="v" id="v-w_revert"></span></label><input type="range" id="w_revert" min="0" max="1" step="0.05"></div>
+    <div class="ctl"><label>Cross-sectional rank <span class="v" id="v-w_rank"></span></label><input type="range" id="w_rank" min="0" max="1" step="0.05"></div>
+
+    <h4>Portfolio</h4>
+    <div class="ctl"><label>Max holdings <span class="v" id="v-top_n"></span></label><input type="range" id="top_n" min="1" max="15" step="1"></div>
+    <div class="ctl"><label>Entry threshold <span class="v" id="v-threshold"></span></label><input type="range" id="threshold" min="-0.2" max="0.6" step="0.05"></div>
+    <div class="ctl"><label>Target volatility <span class="v" id="v-target_vol"></span></label><input type="range" id="target_vol" min="0.04" max="0.25" step="0.01"></div>
+    <div class="ctl"><label>Max single weight <span class="v" id="v-max_weight"></span></label><input type="range" id="max_weight" min="0.1" max="0.6" step="0.05"></div>
+    <div class="ctl"><label>Max gross exposure <span class="v" id="v-max_gross"></span></label><input type="range" id="max_gross" min="0.5" max="1.5" step="0.1"></div>
+
+    <h4>Execution</h4>
+    <div class="ctl"><label>Rebalance every <span class="v" id="v-rebalance_days"></span></label>
+      <div class="seg" id="seg-rebal"><button data-v="1">1d</button><button data-v="5">5d</button><button data-v="10">10d</button><button data-v="21">21d</button></div></div>
+    <div class="ctl"><label>No-trade band <span class="v" id="v-band"></span></label><input type="range" id="band" min="0" max="0.08" step="0.005"></div>
+    <div class="ctl"><label>Cost per side <span class="v" id="v-cost_bps"></span></label><input type="range" id="cost_bps" min="0" max="30" step="1"></div>
+
+    <h4>Evidence boundary</h4>
+    <div class="ctl"><label>Holdout (sealed tail) <span class="v" id="v-holdout_months"></span></label><input type="range" id="holdout_months" min="6" max="48" step="6"></div>
+
+    <h4>Universe</h4>
+    <div id="universe"></div>
+
+    <div style="margin-top:16px"><button class="btn primary block" id="run"><span>▶</span> Run backtest <span class="kbd" style="color:#dfe9f7;border-color:#5ea6f3">R</span></button></div>
+    <div class="run-note" id="run-note">Every new configuration is logged as a trial and deflates the Sharpe.</div>
+    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn ghost sm" id="reset-params" style="flex:1">Reset to defaults</button></div>
+  </aside>
+
+  <main>
+    <!-- STRATEGY -->
+    <section class="view active" id="view-strategy">
+      <div class="banner" id="banner"></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="card">
+        <div class="card-head">
+          <div><h3>Equity curve</h3><div class="sub" id="eq-sub">Growth of $1 · net of costs · decide at close, fill next open</div></div>
+          <div class="right"><label class="toggle-line"><input type="checkbox" id="logscale" checked> log scale</label></div>
+        </div>
+        <div class="legend" id="eq-legend" style="margin-bottom:6px"></div>
+        <div class="chart h360" id="c-equity"></div>
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Allocation by asset class</h3><div class="sub">Monthly average of the book · gap above = cash</div><div class="legend" id="alloc-legend" style="margin-bottom:6px"></div><div class="chart h220" id="c-alloc"></div></div>
+        <div class="card"><h3>Rolling 6-month Sharpe</h3><div class="sub">126-day window · where the edge comes and goes</div><div class="chart h220" id="c-rsharpe"></div><div class="hover-readout" id="rs-read"></div></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="card-head"><div><h3>Monthly returns</h3><div class="sub">Diverging scale, blue = gain, red = loss · hover for values</div></div></div>
+        <div id="heat"></div>
+      </div>
+    </section>
+
+    <!-- SIGNALS -->
+    <section class="view" id="view-signals">
+      <div class="kpis" id="sig-kpis" style="grid-template-columns:repeat(5,1fr)"></div>
+      <div class="card">
+        <div class="card-head"><div><h3>Signal sheet</h3><div class="sub" id="sig-sub">Point-in-time at the last close · rows sorted by composite score · highlighted rows are held</div></div></div>
+        <div class="tbl-scroll"><table id="sig-table"></table></div>
+      </div>
+      <div class="section-title">Execution Trader — trade tickets <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">· FinceptTerminal protocol: 1.5×ATR stop · 1% risk cap · 2:1 target · 10× ADV liquidity gate</span></div>
+      <div class="tickets" id="tickets"></div>
+    </section>
+
+    <!-- CHART -->
+    <section class="view" id="view-chart">
+      <div class="card">
+        <div class="card-head">
+          <div style="display:flex;gap:10px;align-items:center"><select class="inp" id="chart-sym"></select><div><h3 id="chart-title">—</h3><div class="sub" id="chart-sub"></div></div></div>
+          <div class="right legend" id="chart-legend"></div>
+        </div>
+        <div class="chart h360" id="c-price"></div>
+        <div class="sub" style="margin:8px 0 2px">RSI(14) · 30/70 bands</div>
+        <div class="chart h120" id="c-rsi"></div>
+        <div class="sub" style="margin:8px 0 2px">Strategy weight in this ETF</div>
+        <div class="chart h120" id="c-weight"></div>
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Signal breakdown</h3><div class="sub">Each family is scaled to [−1, 1]</div><div id="chart-signal"></div></div>
+        <div class="card"><h3>Trade ticket</h3><div class="sub">Deterministic plan from the Execution Trader rules</div><div id="chart-plan"></div></div>
+      </div>
+    </section>
+
+    <!-- AGENTS -->
+    <section class="view" id="view-agents">
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head">
+          <div><h3>Agent desk</h3><div class="sub">Bull and bear argue from one numbered evidence pack over two rounds; the Execution Trader may only keep, halve or pass the size. Uncited claims are dropped.</div></div>
+          <div class="right"><select class="inp" id="ag-sym"></select><button class="btn primary" id="ag-run">Convene desk</button></div>
+        </div>
+        <div class="pipeline" id="pipeline"></div>
+      </div>
+      <div id="ag-body"><div class="card empty"><div class="big">⚖</div>Pick an ETF and convene the desk. Five model calls (two rounds of bull and bear, then the trader) take about 10 seconds.</div></div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Call trace</h3><div class="sub">Every model call: route, latency, tokens, cost</div><div id="ag-trace" class="tbl-scroll"><div class="dim">No run yet.</div></div></div>
+        <div class="card"><h3>Recent sessions</h3><div class="sub">Persisted in SQLite · click to reopen</div><div id="ag-hist"></div></div>
+      </div>
+    </section>
+
+    <!-- PAPER -->
+    <section class="view" id="view-paper">
+      <div class="kpis" id="pp-kpis" style="grid-template-columns:repeat(5,1fr)"></div>
+      <div class="grid g-21">
+        <div class="killbox" id="killbox"></div>
+        <div class="killbox"><div><div style="font-weight:600">Shadow mode</div><div class="sub" style="margin:0">Orders are checked and logged, never filled</div></div><button class="switch" id="shadow" style="margin-left:auto" aria-label="toggle shadow mode"></button></div>
+      </div>
+      <div class="grid g-21" style="margin-top:14px">
+        <div class="card">
+          <div class="card-head"><div><h3>Rebalance to strategy</h3><div class="sub">Trade-ticket share counts × agent-desk size multipliers · sells first</div></div>
+            <div class="right"><button class="btn sm" id="rb-preview">Preview</button><button class="btn primary sm" id="rb-exec" disabled>Execute</button></div></div>
+          <div id="rb-body" class="dim">Preview the orders that move this book to the strategy's current plan.</div>
+        </div>
+        <div class="card">
+          <h3>Manual order</h3><div class="sub">Passes the same pre-trade checks</div>
+          <div class="form-row"><div class="field"><label>Symbol</label><select id="mo-sym" class="inp" style="width:100%"></select></div><div class="field"><label>Qty</label><input id="mo-qty" type="number" min="1" value="10"></div></div>
+          <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" style="flex:1;border-color:rgba(51,140,237,.5)" data-side="BUY" id="mo-buy">Buy</button><button class="btn sm" style="flex:1;border-color:rgba(235,98,99,.5)" data-side="SELL" id="mo-sell">Sell</button></div>
+          <div class="section-title" style="margin-top:16px">Risk limits</div>
+          <div class="form-row" id="limits"></div>
+          <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="lim-save" style="flex:1">Save limits</button><button class="btn sm ghost" id="pp-reset" style="flex:1">Reset account</button></div>
+        </div>
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Positions</h3><div class="sub">Marked at the last lake close</div><div id="pp-pos" class="tbl-scroll"></div></div>
+        <div class="card"><h3>Order blotter</h3><div class="sub">State machine: NEW → ACCEPTED → FILLED · or REJECTED / SHADOW · hover for history</div><div id="pp-orders" class="tbl-scroll" style="max-height:360px;overflow-y:auto"></div></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Audit log</h3><div class="sub">Append-only · every order, transition, limit change and kill-switch event</div><div class="audit" id="pp-audit"></div></div>
+    </section>
+
+    <!-- RISK -->
+    <section class="view" id="view-risk">
+      <div class="kpis" id="rk-kpis" style="grid-template-columns:repeat(6,1fr)"></div>
+      <div class="grid g2">
+        <div class="card"><h3>Underwater curve</h3><div class="sub">Drawdown from the running peak</div><div class="chart h220" id="c-dd"></div><div class="hover-readout" id="dd-read"></div></div>
+        <div class="card"><h3>Cost sensitivity</h3><div class="sub">In-sample Sharpe vs cost per side · where does the edge die?</div><div id="c-cost"></div></div>
+      </div>
+      <div class="grid g2" style="margin-top:14px">
+        <div class="card"><h3>Historical stress replay</h3><div class="sub">Total return over each crisis window (ML4T ch.19)</div><div id="stress" class="tbl-scroll"></div></div>
+        <div class="card"><h3>Daily return distribution</h3><div class="sub">Clipped at ±5% · red bins sit in the 5% left tail (VaR)</div><div id="c-hist"></div></div>
+      </div>
+      <div class="card" style="margin-top:14px"><h3>Universe correlation · 60 days</h3><div class="sub">Diversification is what the vol-target spends · hover a cell</div><div id="corr" style="overflow-x:auto"></div></div>
+    </section>
+
+    <!-- TOOLBOX -->
+    <section class="view" id="view-toolbox">
+      <div class="card" style="margin-bottom:14px"><h3>What this desk took from the three repositories</h3><div class="sub" style="margin:0">Each item names the module where it lives here. The bottom section lists tools worth adding next.</div></div>
+      <div class="grid g3" id="toolbox"></div>
+    </section>
+  </main>
+</div>
+<div id="tip"></div>
+<footer style="padding:14px 22px;color:#5f6b7d;font-size:11px;border-top:1px solid #222a37">Research and paper simulation only, no live orders. Charts: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts™ (Apache-2.0). Data: market-lab Parquet lake (yfinance, daily).</footer>
+<div id="toast"></div>
+<script src="static/app.js"></script>
+</body>
+</html>
