@@ -68,7 +68,7 @@ in it. `/v1/models` answers 200 even when a model has been retired.
 Deployed as `deploy/signal-desk.service` (systemd, port 8140).
 
 **Auto-rebalance** (paper only): `deploy/signal-desk-autorebalance.timer` runs
-`.venv/bin/signaldesk-autorebalance` weekdays at 06:45, after market-lab's 02:15 lake top-up. It trades
+`.venv/bin/signaldesk-autorebalance` weekdays at 06:45 (catch-ups 07:45, 08:45), after market-lab's 02:15 lake top-up. It trades
 the paper book to the default strategy only on the backtest's decision bars (every `rebalance_days`
 bars from the backtest's first bar), once per bar, through the same guarded broker. `--dry-run` shows
 the orders; `--force` trades now.
@@ -85,23 +85,12 @@ and the panel loader forward-fills short gaps, so a single ETF missing a day use
 06:45 job compares every ETF's newest *real* bar (`Panel.last_bar`, taken before the fill) with the
 last NYSE session that should have landed (`signaldesk/sessions.py`, rule-based holidays), or the
 newest bar any ETF has, whichever is later. ETFs that are behind get re-fetched through market-lab
-(`bulk_ingest.py 10d 50 --symbols ...`), twice, 90 s apart. If any are still behind, it logs
-`DATA_STALE`, skips the mark and any trades, emails an alert and exits 1. It sends one email per problem
-and an all-clear when the data recovers. The header data pill turns amber (one session behind) or red
-(two or more, a missing ETF, or all of them), and the Paper Book tab names the ETFs. Page views don't
-mark while data is behind.
-
-Email goes over SMTP (`signaldesk/notify.py`). With Gmail, create an app password (Google Account →
-Security → 2-Step Verification → App passwords) and add to `.env`:
-
-```
-SD_SMTP_USER=you@gmail.com
-SD_SMTP_PASSWORD=xxxx xxxx xxxx xxxx
-# SD_ALERT_TO=...   defaults to SD_SMTP_USER
-```
-
-then run `.venv/bin/signaldesk-alert-test` to check. Unconfigured is not an error: the alert is logged
-as `ALERT_NOT_SENT` and the dashboard says so.
+(`bulk_ingest.py 10d 50 --symbols ...`), twice, 90 s apart, never during market hours (Yahoo would
+return an unfinished bar). If any are still behind, it logs `DATA_STALE`, skips the mark and any trades
+and exits 1. The timer also fires at 07:45 and 08:45 as catch-ups, which re-fetch again on a bad day
+and exit in seconds on a normal one. The header data pill turns amber (one session behind) or red (two
+or more, a missing ETF, or all of them), and the Paper Book tab names the ETFs. Page views don't mark
+while data is behind. `DATA_RECOVERED` is logged when a later run finds the data whole.
 
 ## Known limits
 

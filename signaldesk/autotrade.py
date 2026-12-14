@@ -5,8 +5,8 @@ deploy/signal-desk-autorebalance.timer. Each run:
 
 1. Re-reads the lake, so it sees the bar that arrived overnight.
 2. Checks every ETF has the bar it should (signaldesk.freshness). If some don't, re-fetches
-   just those through market-lab, twice; if they still don't, it audits DATA_STALE, emails an
-   alert (once per problem, plus an all-clear when fixed) and stops: no mark, no trades.
+   just those through market-lab, twice; if they still don't, it audits DATA_STALE and stops:
+   no mark, no trades. The dashboard shows the problem until a later run finds the data whole.
    Then stops if auto-rebalancing is switched off, or if this bar was already handled.
 3. Works out whether the latest bar is a decision day on the backtest's
    calendar: every `rebalance_days` bars counted from the backtest's first
@@ -29,7 +29,7 @@ import time
 
 import pandas as pd
 
-from . import freshness, notify, paper
+from . import freshness, paper
 from .backtest import simulate
 from .data import get_panel
 from .execution import signal_sheet, trade_plan
@@ -59,32 +59,19 @@ def set_enabled(on: bool) -> dict:
     return st
 
 
-def _alert(st: dict, fr: dict, attempts: list[dict]) -> None:
-    """Email once per problem: a new expected bar or a different set of lagging ETFs is a new one."""
-    key = fr["expected"] + ":" + ",".join(sorted(b["symbol"] for b in fr["behind"]))
-    prev = st.get("alert") or {}
-    if prev.get("key") == key and prev.get("sent"):
-        return
-    n = len(fr["behind"])
-    subject = (f"price data stale: no ETF has the {fr['expected']} bar" if n == len(freshness.UNIVERSE)
-               else f"price data stale: {n} ETF{'s' if n > 1 else ''} missing the {fr['expected']} bar")
-    r = notify.send(subject, freshness.report(fr, attempts))
-    st["alert"] = {"key": key, "ts": time.time(), "open": True, **r}
-    with paper.db() as c:
-        paper._audit(c, "ALERT_SENT" if r["sent"] else "ALERT_NOT_SENT", {"subject": subject, **r})
+def _open_incident(st: dict, fr: dict) -> None:
+    """Remember when the data first fell behind, so the dashboard can say how long it has been."""
+    inc = st.get("incident") or {}
+    if not inc.get("open"):
+        st["incident"] = {"open": True, "since": time.time(), "expected": fr["expected"]}
 
 
-def _all_clear(st: dict, fr: dict, attempts: list[dict]) -> None:
-    prev = st.get("alert") or {}
-    if not prev.get("open"):
-        return
-    how = " after a re-fetch" if attempts else ""
-    r = notify.send(f"price data back to normal ({fr['expected']})",
-                    f"All {len(freshness.UNIVERSE)} ETFs have the {fr['expected']} bar again{how}. "
-                    "The track record and auto-rebalance carry on as normal from today.\n")
-    st["alert"] = {**prev, "open": False, "cleared": time.time()}
-    with paper.db() as c:
-        paper._audit(c, "ALERT_CLEARED", {"expected": fr["expected"], **r})
+def _close_incident(st: dict, fr: dict, attempts: list[dict]) -> None:
+    inc = st.get("incident") or {}
+    if inc.get("open"):
+        st["incident"] = {**inc, "open": False, "cleared": time.time()}
+        with paper.db() as c:
+            paper._audit(c, "DATA_RECOVERED", {"expected": fr["expected"], "after_refetch": bool(attempts)})
 
 
 def calendar(p, sim, prm: StrategyParams) -> dict:
@@ -129,10 +116,10 @@ def run(force: bool = False, dry_run: bool = False, now: pd.Timestamp | None = N
             with paper.db() as c:
                 paper._audit(c, "DATA_STALE", {"expected": fr["expected"], "behind": [b["symbol"] for b in fr["behind"]],
                                                "refetch": attempts})
-            _alert(st, fr, attempts)
+            _open_incident(st, fr)
         return finish(f"stale: {fr['summary']}; no mark, no trades", stale=True)
     if not dry_run:
-        _all_clear(st, fr, attempts)
+        _close_incident(st, fr, attempts)
 
     # The track record is marked every weekday, whether or not auto-rebalancing is on.
     prices = {s: float(p.raw_close[s].dropna().iloc[-1]) for s in p.symbols}

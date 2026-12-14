@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agents, autotrade, freshness, notify, paper
+from . import agents, autotrade, freshness, paper
 from . import track as track_mod
 from .backtest import (benchmarks, deflated_sharpe, drawdown, metrics, monthly_table,
                        rolling_sharpe, simulate)
@@ -182,8 +182,7 @@ def _fresh(p):
     fr = freshness.check(p)
     st = autotrade.state()
     fr["last_job"] = st.get("freshness")            # what the 06:45 job saw, and its re-fetch attempts
-    fr["alert"] = st.get("alert")
-    fr["email"] = notify.configured()
+    fr["incident"] = st.get("incident")
     return fr
 
 

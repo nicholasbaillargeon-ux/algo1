@@ -1,8 +1,13 @@
 [Unit]
-Description=Signal Desk paper auto-rebalance, weekdays after the nightly lake top-up (02:15-02:40)
+Description=Signal Desk paper auto-rebalance and data check, weekday mornings after the nightly lake top-up (02:15-02:40)
 
 [Timer]
+# 06:45 does the work. 07:45 and 08:45 are catch-ups: on a normal day they find the bar already
+# handled and exit in seconds; if Yahoo was slow or rate-limited at 06:45 they re-fetch the lagging
+# ETFs again. All three are before the 09:30 open, so a re-fetch never pulls an unfinished bar.
 OnCalendar=Mon..Fri 06:45
+OnCalendar=Mon..Fri 07:45
+OnCalendar=Mon..Fri 08:45
 Persistent=true
 
 [Install]

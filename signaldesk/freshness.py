@@ -1,4 +1,4 @@
-"""Is every ETF's newest price the bar it should be? If not, try to fix it, then say so loudly.
+"""Is every ETF's newest price the bar it should be? If not, try to fix it, then say so.
 
 The lake job (market-lab, 02:15) reports success even when some downloads fail, and the panel
 loader forward-fills short gaps, so one ETF missing a day used to be invisible: the book was
@@ -19,7 +19,7 @@ from pathlib import Path
 import pandas as pd
 
 from .config import UNIVERSE
-from .sessions import last_session_before, sessions_between
+from .sessions import is_session, last_session_before, sessions_between
 
 # The lake job starts 02:15 (+ up to 10 min jitter) and takes ~12 min. Before this hour, last
 # night's bar isn't expected yet, so the check looks one session further back.
@@ -65,8 +65,21 @@ def check(p, now=None) -> dict:
             "checked_at": time.time()}
 
 
-def refetch(symbols: list[str], days: int = 10, timeout: int = 600) -> dict:
-    """Re-download just these symbols through market-lab's ingest (upserts into the lake)."""
+def market_open(now=None) -> bool:
+    """09:30-16:15 New York time on a trading day, the window where Yahoo serves an unfinished bar."""
+    t = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="America/New_York").tz_localize(None)
+    mins = t.hour * 60 + t.minute
+    return is_session(t) and 9 * 60 + 30 <= mins < 16 * 60 + 15
+
+
+def refetch(symbols: list[str], days: int = 10, timeout: int = 600, now=None) -> dict:
+    """Re-download just these symbols through market-lab's ingest (upserts into the lake).
+
+    Refused during the session: Yahoo would return today's in-progress bar, which would land in the
+    lake as if it were a close and make every other ETF look a day behind.
+    """
+    if market_open(now):
+        return {"ok": False, "stored": 0, "detail": "skipped: market is open, Yahoo would return an unfinished bar"}
     py, script = MARKETLAB / ".venv/bin/python", MARKETLAB / "scripts/bulk_ingest.py"
     if not symbols:
         return {"ok": True, "detail": "nothing to fetch"}
@@ -85,27 +98,3 @@ def refetch(symbols: list[str], days: int = 10, timeout: int = 600) -> dict:
         return {"ok": ok, "stored": stored, "detail": detail if m else (tail or r.stderr.strip()[-300:])}
     except subprocess.TimeoutExpired:
         return {"ok": False, "detail": f"re-fetch timed out after {timeout}s"}
-
-
-def report(fr: dict, attempts: list[dict]) -> str:
-    """Plain-text body for the alert email."""
-    lines = [fr["summary"].capitalize() + ".", ""]
-    if fr["behind"]:
-        lines.append("Behind:")
-        lines += [f"  {b['symbol']:<5} newest bar {b['last'] or 'missing from the lake'}"
-                  + (f"  ({b['sessions']} session{'s' if b['sessions'] != 1 else ''} behind)" if b["sessions"] else "")
-                  for b in fr["behind"]]
-        lines.append("")
-    for i, a in enumerate(attempts, 1):
-        lines.append(f"Re-fetch attempt {i}: {'ok' if a['ok'] else 'failed'} · {a['detail']}")
-    lines += ["",
-              "What happened: the 06:45 job skipped today's track-record mark and any rebalance, rather",
-              "than value or trade the book at an old price. It will try again tomorrow morning.",
-              "",
-              "Check: journalctl -u marketlab-lake.service --since today",
-              "Fix by hand: ~/market-lab/.venv/bin/python ~/market-lab/scripts/bulk_ingest.py 10d 50 --symbols "
-              + ",".join(b["symbol"] for b in fr["behind"]),
-              "then: sudo systemctl start signal-desk-autorebalance.service",
-              "",
-              "Dashboard: http://192.168.1.149:8140 (Paper Book tab)"]
-    return "\n".join(lines)

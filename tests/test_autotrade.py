@@ -24,12 +24,9 @@ def fresh(monkeypatch):
     p = get_panel()
     p = replace(p, last_bar={s: p.as_of for s in p.last_bar})  # a complete lake, whatever the real one holds today
     monkeypatch.setattr(autotrade, "get_panel", lambda force=False: p)
-    # never touch the network or the real lake, never send mail, never wait
+    # never touch the network or the real lake, never wait
     monkeypatch.setattr(autotrade, "REFETCH_WAIT", 0)
     monkeypatch.setattr(freshness, "refetch", lambda syms, **k: {"ok": False, "detail": "stubbed"})
-    sent = []
-    monkeypatch.setattr(autotrade.notify, "send", lambda subj, body: sent.append((subj, body)) or {"sent": True, "to": "t@example.invalid"})
-    p.sent = sent  # type: ignore[attr-defined]
     return p
 
 
@@ -99,7 +96,7 @@ def _lagging(p, symbols, n=1):
     return replace(p, last_bar=lb)
 
 
-def test_one_lagging_etf_blocks_mark_and_trades_and_emails_once(fresh, monkeypatch):
+def test_one_lagging_etf_blocks_mark_and_trades_until_fixed(fresh, monkeypatch):
     lag = _lagging(fresh, ["SPY"])
     monkeypatch.setattr(autotrade, "get_panel", lambda force=False: lag)
     with paper.db() as c:
@@ -107,21 +104,19 @@ def test_one_lagging_etf_blocks_mark_and_trades_and_emails_once(fresh, monkeypat
     out = autotrade.run(now=_morning(fresh))
     assert out["result"].startswith("stale") and "SPY" in out["result"]
     assert not paper.orders() and paper.track()["rows"] == []
-    assert len(fresh.sent) == 1 and "SPY" in fresh.sent[0][1]
+    assert autotrade.state()["incident"]["open"]
     assert len(autotrade.state()["freshness"]["refetch"]) == autotrade.REFETCH_ATTEMPTS
-    autotrade.run(now=_morning(fresh))                                    # same problem next run: no second email
-    assert len(fresh.sent) == 1
     monkeypatch.setattr(autotrade, "get_panel", lambda force=False: fresh)
     assert autotrade.run(now=_morning(fresh))["result"].startswith("rebalanced")
-    assert len(fresh.sent) == 2 and "back to normal" in fresh.sent[1][0]   # all-clear once fixed
-    assert not autotrade.state()["alert"]["open"]
+    assert not autotrade.state()["incident"]["open"]
+    assert any(a["event"] == "DATA_RECOVERED" for a in paper.audit_log())
 
 
 def test_refetch_that_fixes_it_trades_normally(fresh, monkeypatch):
     panels = iter([_lagging(fresh, ["TLT", "GLD"])])
     monkeypatch.setattr(autotrade, "get_panel", lambda force=False: next(panels, fresh))
     out = autotrade.run(now=_morning(fresh))
-    assert out["result"].startswith("rebalanced") and not fresh.sent
+    assert out["result"].startswith("rebalanced")
     assert len(autotrade.state()["freshness"]["refetch"]) == 1
 
 
@@ -152,9 +147,9 @@ def test_expected_bar_respects_weekends_holidays_and_the_lake_hour():
     assert eb("2027-03-29 06:45") == "2027-03-25"   # Good Friday 2027-03-26
 
 
-def test_email_unconfigured_is_a_result_not_an_error(monkeypatch):
-    from signaldesk import notify
-    for k in ("SD_SMTP_USER", "SD_SMTP_PASSWORD", "SD_ALERT_TO"):
-        monkeypatch.delenv(k, raising=False)
-    r = notify.send("x", "y")
-    assert r["sent"] is False and "not configured" in r["reason"]
+def test_no_refetch_while_the_market_is_open():
+    r = freshness.refetch(["SPY"], now=pd.Timestamp("2026-12-14 11:00"))
+    assert not r["ok"] and "market is open" in r["detail"]
+    assert not freshness.market_open(pd.Timestamp("2026-12-14 08:45"))
+    assert not freshness.market_open(pd.Timestamp("2026-12-25 11:00"))   # holiday
+    assert freshness.market_open(pd.Timestamp("2026-12-15 16:00"))

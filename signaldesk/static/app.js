@@ -644,7 +644,7 @@ function trLegend(p) {
 }
 function renderFresh(fr) {
   const box = $("freshbox");
-  const al = fr.alert, lj = fr.last_job;
+  const inc = fr.incident, lj = fr.last_job;
   if (fr.level === "ok") { box.style.display = "none"; return; }
   const when = (ts) => new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   box.style.display = "";
@@ -654,7 +654,7 @@ function renderFresh(fr) {
       <div class="sub" style="margin:0">${fr.behind.map((b) => `<b>${b.symbol}</b> ${b.last ? "last " + b.last : "missing"}`).join(" · ")}</div>
       <div class="sub" style="margin:4px 0 0">Until every ETF has the ${fr.expected} bar, the 06:45 job skips the track-record mark and any rebalance rather than use an old price.
         ${lj && lj.refetch && lj.refetch.length ? ` Its last re-fetch: ${esc(lj.refetch[lj.refetch.length - 1].detail)}.` : ""}
-        ${!fr.email ? " Email alerts are <b>not configured</b> (SD_SMTP_USER / SD_SMTP_PASSWORD in .env)." : al && al.open ? (al.sent ? ` Alert emailed to ${esc(al.to)} ${when(al.ts)}.` : ` Alert email failed: ${esc(al.reason)}.`) : " An email alert goes out at the next 06:45 run."}</div></div>`;
+        ${inc && inc.open ? ` Behind since ${when(inc.since)}.` : ""} The next morning run re-fetches the laggards on its own.</div></div>`;
 }
 function renderPaper() {
   const p = S.paper, a = p.account, ks = a.kill_switch;
@@ -737,7 +737,7 @@ function refreshPills() {
     $("p-data").innerHTML = `<span class="dot ${lv}"></span>data <b id="p-asof">${m.as_of}</b>${fr.level === "ok" ? "" : ` <b>· ${fr.behind.length} behind</b>`}`;
     $("p-data").setAttribute("data-tip", fr.level === "ok"
       ? `All ${Object.keys(m.universe).length} ETFs have the ${fr.expected} bar. market-lab refreshes the lake nightly at 02:15; the 06:45 job re-checks every ETF.`
-      : `${esc(fr.summary)}.<br>No track-record marks or trades until fixed. ${fr.email ? "An email alert goes out from the 06:45 job." : "Email alerts are not configured."}`);
+      : `${esc(fr.summary)}.<br>No track-record marks or trades until fixed. The morning job re-fetches the laggards on its own.`);
   } else $("p-asof").textContent = m.as_of;
   const l = m.llm;
   $("p-llm").innerHTML = `<span class="dot ${l.ok ? "good" : l.fallback_ok ? "warn" : "crit"}"></span>agents <b>${(l.model || "").split("/").pop()}</b>`;
